@@ -1,0 +1,29 @@
+/* Design tokens — ported 1:1 from ui-preview.html :root, mapped to Tailwind v4 @theme
+ * (dark academic glass: carbon black base, warm gold accent, three-font system). */
+@import "tailwindcss";
+
+@theme {
+  --color-root: #0a0a0a;
+  --color-surface: #111111;
+  --color-panel: #141414;
+  --color-elevated: #1a1a1a;
+  --color-accent: #d4a574;
+  --color-accent-dim: #c9a96e;
+  --color-accent-bright: #e8c49a;
+  --color-primary: #f5f0eb;
+  --color-secondary: #a39787;
+  --color-muted: #8a7d6f;
+  --color-ok: #5fbf87;
+  --color-warn: #d4a030;
+  --color-danger: #e05252;
+  --color-node-prd: #d4a574;
+  --color-node-fsd: #7ba4c9;
+  --color-node-tdd: #6fb07a;
+  --color-node-code: #8b6fb0;
+  --color-diff-changed: #e05252;
+  --color-diff-affected: #d4a030;
+
+  --font-serif: "DM Serif Display", Georgia, serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+}

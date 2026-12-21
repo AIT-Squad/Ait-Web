@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ait-web · plan1 第九版本原型（一条命令面 + FSD decompose skill）</title>
+<style>
+:root{
+  --root:#0a0a0a; --surface:#111; --panel:#141414; --elevated:#1a1a1a;
+  --accent:#d4a574; --bright:#e8c49a;
+  --text:#f5f0eb; --secondary:#a39787; --muted:#8a7d6f;
+  --b-sub:rgba(212,165,116,.12); --b-med:rgba(212,165,116,.28);
+  --prd:#d4a574; --fsd:#7ba4c9; --tdd:#6fb07a;
+  --ok:#5fbf87; --warn:#d4a030; --danger:#e05252; --pend:#9b6ec8;
+  --serif:'DM Serif Display',Georgia,serif;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  --mono:'JetBrains Mono','SFMono-Regular',Consolas,monospace;
+  --r:6px; --rm:8px; --rl:12px; --t:150ms ease;
+  --left-w:264px; --right-w:376px; --rail-w:38px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--root);color:var(--text);font-size:13px;line-height:1.6;overflow:hidden;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(212,165,116,.3)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(212,165,116,.2);border-radius:4px}
+::-webkit-scrollbar-corner{background:var(--root)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,select,textarea,input{font-family:inherit}
+.app{display:flex;flex-direction:column;height:100vh}
+.topbar{display:flex;align-items:center;gap:10px;height:52px;flex:none;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--b-sub)}
+.brand{font-family:var(--serif);font-size:17px;color:var(--bright);letter-spacing:.4px;white-space:nowrap;line-height:1.1}
+.brand small{display:block;font-family:var(--sans);font-size:9.5px;color:var(--muted);line-height:1.3}
+.sep{width:1px;height:22px;background:var(--b-sub);flex:none}
+.badge{padding:3px 10px;border:1px solid var(--b-med);border-radius:20px;background:rgba(212,165,116,.08);font-size:11px;color:var(--bright);white-space:nowrap}
+.badge.ro{background:rgba(138,125,111,.1);border-color:var(--b-sub);color:var(--secondary)}
+.badge code{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.spacer{flex:1}
+.btn{font-size:11.5px;color:var(--secondary);background:var(--elevated);border:1px solid var(--b-sub);border-radius:var(--r);padding:5px 10px;cursor:pointer;transition:all var(--t);white-space:nowrap}
+.btn:hover{color:var(--text);border-color:var(--b-med)}
+.btn.pri{background:rgba(212,165,116,.16);border-color:rgba(212,165,116,.5);color:var(--bright)}
+.btn.pri:hover{background:rgba(212,165,116,.26)}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn.sm{font-size:10.5px;padding:3px 8px}
+.btn.danger{color:var(--danger);border-color:rgba(224,82,82,.35)}
+.spin{display:inline-block;width:9px;height:9px;border:2px solid rgba(212,165,116,.25);border-top-color:var(--accent);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-1px;margin-left:5px}
+@keyframes sp{to{transform:rotate(360deg)}}
+/* 工作流 */
+.wf{flex:none;min-width:0;overflow:hidden;background:var(--panel);border-bottom:1px solid var(--b-med)}
+.wf-head{display:flex;align-items:center;gap:10px;padding:6px 10px 2px;flex-wrap:wrap}
+.wf-title{font-family:var(--serif);font-size:13px;color:var(--bright);white-space:nowrap}
+.wf-title span{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-left:8px}
+.wf-actions{display:flex;align-items:center;gap:10px;margin-left:auto;flex:none;flex-wrap:wrap}
+.progress{font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap}
+.mode{font-size:11px;color:var(--secondary)}
+.mode b{color:var(--text)}
+.steps{display:flex;gap:4px;overflow-x:auto;padding:4px 10px 8px}
+.tnode{flex:1;min-width:104px;max-width:170px;padding:5px 7px;border:1px solid var(--b-sub);border-radius:var(--rm);background:var(--elevated);cursor:pointer;transition:all var(--t);position:relative;text-align:left;color:inherit}
+.tnode:hover{border-color:var(--b-med)}
+.tnode .n{font-family:var(--mono);font-size:8.5px;color:var(--muted)}
+.tnode .l{font-size:11px;font-weight:600;color:var(--muted);margin-top:2px;white-space:nowrap}
+.tnode .en{font-family:var(--mono);font-size:8px;color:var(--muted);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnode.done{border-color:rgba(95,191,135,.32);background:rgba(95,191,135,.05)}
+.tnode.done .l{color:var(--secondary)}
+.tnode.done .n{color:var(--ok)}
+.tnode.now{border-color:var(--accent);background:rgba(212,165,116,.14)}
+.tnode.now .l{color:var(--bright)}
+.tnode.locked{opacity:.5}
+.tnode .go{position:absolute;right:5px;bottom:4px;font-size:8.5px;color:var(--bright);border:1px solid var(--b-med);border-radius:10px;padding:0 4px;background:rgba(212,165,116,.12)}
+.tnode.running::after{content:'执行中';position:absolute;top:4px;right:5px;font-size:8.5px;color:var(--warn)}
+/* 三列 */
+.body{flex:1;display:flex;min-height:0}
+.side,.dock{flex:none;display:flex;flex-direction:column;min-height:0;background:var(--surface);transition:width var(--t)}
+.side{width:var(--left-w);border-right:1px solid var(--b-sub)}
+.dock{width:var(--right-w);border-left:1px solid var(--b-sub)}
+.side.mini,.dock.mini{width:var(--rail-w)}
+.side-inner,.dock-inner{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.mini .side-inner,.mini .dock-inner{display:none}
+.rail{display:none;flex:1;align-items:center;gap:10px;padding:10px 0;cursor:pointer;writing-mode:vertical-rl;text-orientation:mixed;color:var(--secondary);font-size:11px;letter-spacing:1px;user-select:none;background:none;border:0}
+.mini .rail{display:flex}
+.rail:hover{color:var(--bright)}
+.rail .ic{writing-mode:horizontal-tb;font-family:var(--mono);font-size:11px;color:var(--accent);border:1px solid var(--b-med);border-radius:4px;padding:1px 3px}
+.rail .cnt{writing-mode:horizontal-tb;font-family:var(--mono);font-size:9px;color:var(--warn);background:rgba(212,160,48,.14);border-radius:8px;padding:0 4px}
+.stage{flex:1;position:relative;min-width:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 18%,rgba(212,165,116,.05),transparent 65%),var(--root)}
+.stage-h{display:flex;align-items:center;gap:8px;flex:none;padding:5px 12px;border-bottom:1px solid var(--b-sub);background:var(--panel);flex-wrap:wrap}
+.stage-h .t{font-size:11px;color:var(--secondary)}
+.stage-h .t b{color:var(--bright);font-weight:500}
+.chip-t{font-size:10px;font-family:var(--mono);padding:2px 7px;border:1px solid var(--b-sub);border-radius:12px;background:var(--elevated);color:var(--muted);cursor:pointer;white-space:nowrap}
+.chip-t.on{color:var(--bright);border-color:var(--b-med);background:rgba(212,165,116,.12)}
+.opbar{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.opbar .hint{font-size:11px;color:var(--secondary)}
+.opbar .hint b{color:var(--bright);font-weight:500}
+.legend{display:flex;align-items:center;gap:12px;flex-basis:100%;flex-wrap:wrap;padding:3px 0 2px;font-size:10px;color:var(--muted)}
+.legend .lg{display:flex;align-items:center;gap:5px}
+.ldot{width:9px;height:9px;border-radius:2px;flex:none;border:1px solid var(--b-med);background:var(--elevated)}
+.ldot.new{background:rgba(212,165,116,.3);border-color:var(--accent)}
+.ldot.changed{background:rgba(224,160,48,.3);border-color:#e0a030}
+.ldot.pending{background:rgba(155,110,200,.4);border-color:var(--pend);border-style:dashed}
+.ldot.draft{background:rgba(212,160,48,.25);border-color:var(--warn)}
+.ldot.done{background:rgba(95,191,135,.25);border-color:var(--ok)}
+.ldot.base{opacity:.45}
+.canvas-wrap{flex:1;overflow:auto;position:relative}
+.canvas{position:relative;width:1010px;height:560px}
+.canvas svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.edge{fill:none;stroke-width:1.5;opacity:.6}
+.edge.derives{stroke:var(--prd)}.edge.details{stroke:var(--tdd)}.edge.depends_on{stroke:#8b6fb0}.edge.decomposes{stroke:var(--fsd);stroke-dasharray:4 3}
+.edge.dim{opacity:.08}
+.card{position:absolute;width:254px;background:var(--elevated);border:1px solid var(--b-med);border-left:3px solid var(--prd);border-radius:var(--rm);box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer;transition:box-shadow var(--t),opacity var(--t)}
+.card.fsd{border-left-color:var(--fsd)}.card.tdd{border-left-color:var(--tdd)}
+.card.sel{box-shadow:0 0 0 1px var(--accent),0 6px 22px rgba(0,0,0,.5)}
+.card.new{box-shadow:0 0 0 1px rgba(212,165,116,.4),0 6px 20px rgba(0,0,0,.4)}
+.card.changed{box-shadow:0 0 0 1px rgba(224,160,48,.55),0 6px 20px rgba(0,0,0,.4)}
+.card.pending{border-style:dashed;border-color:rgba(155,110,200,.8);background:linear-gradient(135deg,rgba(155,110,200,.2),var(--elevated) 62%)}
+.card.base{opacity:.55}
+.card.dim{opacity:.14}
+.card .ch{display:flex;align-items:center;gap:6px;padding:5px 9px;border-bottom:1px solid var(--b-sub);height:27px}
+.card .ch .nm{font-family:var(--mono);font-size:9.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.card .ch .tags{display:flex;gap:3px;flex:none}
+.card .cb{padding:3px 9px;font-size:11px;color:var(--secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:23px}
+.card .cf{display:flex;align-items:center;gap:6px;padding:3px 9px;border-top:1px solid var(--b-sub);font-family:var(--mono);font-size:9px;color:var(--muted);height:20px;white-space:nowrap;overflow:hidden}
+.tag{font-family:var(--mono);font-size:8.5px;padding:0 5px;border-radius:8px;border:1px solid var(--b-sub);color:var(--muted);white-space:nowrap;line-height:14px;display:inline-block}
+.tag.new{color:var(--bright);border-color:rgba(212,165,116,.5);background:rgba(212,165,116,.12)}
+.tag.changed{color:#f0b860;border-color:rgba(224,160,48,.55);background:rgba(224,160,48,.12)}
+.tag.pending{color:#d4b3ee;border-color:rgba(155,110,200,.65);background:rgba(155,110,200,.18)}
+.tag.draft{color:var(--warn);border-color:rgba(212,160,48,.45);background:rgba(212,160,48,.1)}
+.tag.done{color:var(--ok);border-color:rgba(95,191,135,.45);background:rgba(95,191,135,.1)}
+.tag.split{color:var(--fsd);border-color:rgba(123,164,201,.45);background:rgba(123,164,201,.1)}
+/* 左侧目录树 */
+.side-h{display:flex;align-items:center;gap:6px;padding:9px 12px 5px;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.5px}
+.side-h .x{margin-left:auto}
+.tree{flex:1;overflow-y:auto;padding:4px 8px 16px}
+.grp{margin-bottom:6px}
+.grp-h{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:var(--r);font-size:11.5px;color:var(--secondary);font-weight:600;cursor:pointer}
+.grp-h:hover{background:rgba(212,165,116,.07)}
+.grp-h .cnt{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--muted);font-weight:400}
+.dot{width:7px;height:7px;border-radius:2px;flex:none}
+.dot.prd{background:var(--prd)}.dot.fsd{background:var(--fsd)}.dot.tdd{background:var(--tdd)}
+.crow{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 20px;border-radius:var(--r);cursor:pointer;font-size:11px;color:var(--secondary)}
+.crow:hover{background:rgba(212,165,116,.08)}
+.crow.sel{background:rgba(212,165,116,.18);color:var(--text)}
+.crow .cid{font-family:var(--mono);font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+/* 对话：只有文本 + 命令/事件回执 */
+.chat-h{display:flex;align-items:center;gap:7px;height:36px;flex:none;padding:0 10px;border-bottom:1px solid var(--b-sub)}
+.chat-h .t{font-size:11.5px;color:var(--secondary)}
+.msgs{flex:1;min-height:0;overflow-y:auto;padding:11px}
+.msg{margin-bottom:11px;font-size:11.5px;line-height:1.75}
+.msg .who{font-family:var(--mono);font-size:9px;color:var(--muted);margin-bottom:3px}
+.msg .txt{white-space:pre-wrap;color:var(--secondary);word-break:break-word}
+.msg.me .txt{color:var(--text);background:rgba(212,165,116,.07);border-left:2px solid var(--accent);padding:6px 9px;border-radius:0 var(--r) var(--r) 0}
+.msg.sys .txt{color:var(--muted);font-style:italic}
+.msg.skill{border-left:2px solid var(--fsd);background:rgba(123,164,201,.07);padding:6px 9px;border-radius:0 var(--r) var(--r) 0}
+.msg.skill .txt{color:#b6d2ea}
+.msg.result{border-left:2px solid var(--ok);background:rgba(95,191,135,.05);padding:6px 9px;border-radius:0 var(--r) var(--r) 0}
+.sugs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.sugs button{font-size:10px;color:var(--bright);background:rgba(212,165,116,.1);border:1px solid var(--b-med);border-radius:10px;padding:2px 8px;cursor:pointer}
+.sugs button:hover{background:rgba(212,165,116,.2)}
+.cmdcard{border:1px solid var(--b-sub);border-radius:var(--r);background:var(--panel);margin-bottom:11px;font-family:var(--mono);font-size:10px;overflow:hidden}
+.cmdcard .ch{display:flex;align-items:center;gap:8px;padding:6px 9px;border-bottom:1px solid var(--b-sub);color:var(--bright)}
+.cmdcard .ch .st{margin-left:auto;color:var(--muted)}
+.cmdcard.ok .ch .st{color:var(--ok)}.cmdcard.err .ch .st{color:var(--danger)}.cmdcard.confirm .ch .st{color:var(--warn)}
+.cmdcard .log{padding:6px 9px;color:var(--muted);line-height:1.85;white-space:pre-wrap;word-break:break-word}
+.cmdcard .log b{color:var(--secondary);font-weight:400}
+.cmdcard .cf{padding:6px 9px;border-top:1px solid var(--b-sub);font-family:var(--sans);font-size:10.5px;color:var(--muted);display:flex;align-items:center;gap:8px}
+.composer{flex:none;display:flex;flex-direction:column;border-top:1px solid var(--b-sub);background:var(--panel);min-height:112px}
+.composer textarea{flex:1;min-height:58px;resize:none;background:transparent;border:0;outline:0;color:var(--text);font-size:11.5px;padding:8px 10px;line-height:1.6;font-family:var(--mono)}
+.composer textarea:disabled{opacity:.5}
+.composer .cfoot{display:flex;align-items:center;gap:8px;padding:5px 10px 8px}
+.composer .cfoot .tip{font-size:9.5px;color:var(--muted)}
+.slash{position:absolute;bottom:calc(100% + 4px);left:0;right:0;max-height:190px;overflow:auto;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--r);box-shadow:0 10px 26px rgba(0,0,0,.6);z-index:20;display:none}
+.slash.on{display:block}
+.slash button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--b-sub);color:var(--secondary);font-family:var(--mono);font-size:10px;padding:6px 9px;cursor:pointer}
+.slash button:hover{background:rgba(212,165,116,.12);color:var(--text)}
+.slash button small{display:block;font-family:var(--sans);font-size:9.5px;color:var(--muted)}
+/* 右键菜单 */
+.cmenu{position:fixed;z-index:70;min-width:252px;max-width:320px;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--rm);box-shadow:0 12px 34px rgba(0,0,0,.65);padding:4px;display:none}
+.cmenu.on{display:block}
+.cmenu .mh{padding:6px 9px 5px;border-bottom:1px solid var(--b-sub);display:flex;gap:6px;align-items:center}
+.cmenu .mh .id{font-family:var(--mono);font-size:10px;color:var(--bright);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.cmenu .mi{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);font-size:11.5px;padding:6px 9px;border-radius:var(--r);cursor:pointer;line-height:1.5}
+.cmenu .mi:hover{background:rgba(212,165,116,.14)}
+.cmenu .mi:disabled{color:var(--muted);cursor:not-allowed;background:none}
+.cmenu .mi small{display:block;color:var(--muted);font-size:9.5px}
+.cmenu .minfo{padding:6px 9px;font-size:10.5px;color:var(--muted);line-height:1.6}
+.cmenu .mf{padding:5px 9px 3px;font-size:9.5px;color:var(--muted);border-top:1px solid var(--b-sub)}
+/* 状态栏 / 弹层 / toast */
+.statusbar{display:flex;align-items:center;gap:12px;height:24px;flex:none;padding:0 12px;background:var(--surface);border-top:1px solid var(--b-sub);font-family:var(--mono);font-size:9.5px;color:var(--muted);overflow:hidden;white-space:nowrap}
+.statusbar .ok{color:var(--ok)}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.mask.on{display:flex}
+.modal{width:min(720px,100%);max-height:88vh;overflow:auto;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--rl);box-shadow:0 20px 60px rgba(0,0,0,.7);padding:16px 18px}
+.modal h2{font-family:var(--serif);font-size:18px;color:var(--bright);font-weight:400;margin-bottom:3px}
+.modal .sub{font-size:11px;color:var(--muted);margin-bottom:14px;line-height:1.9}
+.modal .sub code,.modal li code{font-family:var(--mono);font-size:10.5px;color:var(--bright)}
+.modal h3{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:.6px;margin:14px 0 5px;font-weight:400}
+.modal ol,.modal ul{padding-left:20px;font-size:11.5px;color:var(--secondary);line-height:1.9}
+.modal .foot{display:flex;align-items:center;gap:8px;margin-top:16px}
+.form-tb{width:100%;border-collapse:collapse;margin-top:6px}
+.form-tb th,.form-tb td{border-bottom:1px solid var(--b-sub);padding:8px;text-align:left;font-size:11px;vertical-align:top}
+.form-tb th{width:118px;color:var(--muted);font-family:var(--mono);font-size:10px;font-weight:400;padding-top:11px}
+.form-tb td.ro{font-family:var(--mono);font-size:10.5px;color:var(--bright);padding-top:11px}
+.form-tb input,.form-tb textarea{width:100%;background:var(--surface);border:1px solid var(--b-sub);border-radius:var(--r);color:var(--text);font-size:11.5px;padding:6px 8px;outline:0;font-family:var(--sans)}
+.form-tb textarea{min-height:64px;resize:vertical;line-height:1.6}
+.form-tb input:focus,.form-tb textarea:focus{border-color:var(--b-med)}
+.form-tb em{color:var(--danger);font-style:normal}
+.skillbox{border:1px solid rgba(123,164,201,.4);background:rgba(123,164,201,.08);border-radius:var(--r);padding:8px 10px;font-size:11px;color:#b6d2ea;line-height:1.85;margin-top:6px}
+.skillbox b{color:var(--fsd);font-family:var(--mono);font-size:10px}
+.preview{font-family:var(--mono);font-size:10.5px;line-height:1.8;color:var(--bright);background:var(--surface);border:1px solid var(--b-med);border-radius:var(--r);padding:9px 10px;word-break:break-all;white-space:pre-wrap}
+.form-err{font-size:10.5px;color:var(--danger);min-height:16px;margin-top:6px}
+.toast{position:fixed;bottom:36px;left:50%;transform:translateX(-50%);z-index:80;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--r);padding:7px 14px;font-size:11.5px;color:var(--bright);box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity var(--t);max-width:70vw;text-align:center}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">ait-web<small>plan1 第九版本 · 单文件原型 / 静态模拟</small></div>
+    <div class="sep"></div>
+    <div id="verBadge"></div>
+    <div id="phaseBadge"></div>
+    <div class="spacer"></div>
+    <button class="btn sm" data-act="help">说明 / 演示脚本</button>
+    <button class="btn sm" data-act="reset">重置演示</button>
+  </header>
+
+  <div class="body">
+    <aside class="side mini" id="left">
+      <button class="rail" data-act="expand-left"><span class="ic">»</span><span>Chunk 树 · 需求 / 方案 / 实现</span><span class="cnt" id="railLeftCnt"></span></button>
+      <div class="side-inner">
+        <div class="side-h">CHUNKS <span class="x"><button class="btn sm" data-act="collapse-left">最小化 «</button></span></div>
+        <div class="tree" id="tree"></div>
+      </div>
+    </aside>
+
+    <main class="stage">
+      <section class="wf" id="wf">
+        <div class="wf-head">
+          <div class="wf-title">工作流<span id="wfNow"></span></div>
+          <div class="wf-actions"><span class="progress" id="progress"></span><span class="mode">模式 <b>手动</b> · 主图装配命令，对话只显示过程与结果</span></div>
+        </div>
+        <div class="steps" id="steps"></div>
+      </section>
+      <div class="stage-h">
+        <span class="t">总览关系图 · <b id="graphCount"></b></span>
+        <span id="filters" style="display:flex;gap:5px;flex-wrap:wrap"></span>
+        <div class="opbar" id="opbar"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap"><div class="canvas" id="canvas"></div></div>
+    </main>
+
+    <aside class="dock mini" id="right">
+      <button class="rail" data-act="expand-right"><span class="ic">«</span><span>对话 · 手输 /ait 命令 · 执行过程</span><span class="cnt" id="railRightCnt"></span></button>
+      <div class="dock-inner">
+        <div class="chat-h"><span class="t">对话</span><div class="spacer"></div>
+          <button class="btn sm" data-act="new-chat">新建对话</button>
+          <button class="btn sm" data-act="collapse-right">最小化 »</button>
+        </div>
+        <div class="msgs" id="msgs"></div>
+        <div class="composer" style="position:relative">
+          <div class="slash" id="slash"></div>
+          <textarea id="input" placeholder="输入补充说明，或 /ait … 命令（输入 /ait 查看补全）"></textarea>
+          <div class="cfoot"><span class="tip" id="composerTip"></span><div class="spacer"></div>
+            <button class="btn sm pri" data-act="send" id="sendBtn">发送</button></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar" id="status"></footer>
+</div>
+
+<div class="cmenu" id="cmenu" role="menu"></div>
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   plan1 第九版本交互原型：单文件、零依赖、纯前端模拟；本页不发请求、不落盘。
+   核心不变量：
+     GUI 表单 buildCommand() ┐
+                             ├→ deliver(text) → 模拟 SSE 事件序列 → 对话区 → 刷新主图
+     用户手输 /ait …         ┘
+   右侧对话不封装任何 /ait 业务动作（只有文本输入、斜杠补全、安全确认卡）。
+   命令名/分层对齐 ait-core CLI 与 ait-agent 命令注册表。
+   ============================================================ */
+const STEPS = [
+  {t:'版本创建', phase:'empty',           cmd:'ait version create <v>'},
+  {t:'需求规划中', phase:'prd-creating',  cmd:'ait prd create [PRD]-xxx --content-file <md>'},
+  {t:'需求锁定', phase:'prd-confirm',     cmd:'ait prd confirm'},
+  {t:'方案设计中', phase:'fsd-creating',  cmd:'ait fsd create [FSD]-xxx --parent [PRD]-xxx'},
+  {t:'方案锁定', phase:'fsd-confirm',     cmd:'ait fsd confirm'},
+  {t:'实现规划中', phase:'tdd-creating',  cmd:'ait tdd create [TDD]-xxx.ts --parent [FSD]-xxx'},
+  {t:'实现锁定', phase:'tdd-confirm',     cmd:'ait tdd confirm'},
+  {t:'代码生成中', phase:'codegen',       cmd:'ait codegen prepare [TDD]-xxx.ts --version <v>'},
+  {t:'版本锁定', phase:'version-confirm', cmd:'ait version confirm <v>'},
+  {t:'版本合并', phase:'merged',          cmd:'ait version merge <v>'},
+];
+const LAYERS = [{k:'prd',name:'需求目录'},{k:'fsd',name:'方案目录'},{k:'tdd',name:'实现目录'}];
+const X = {prd:36, fsd:376, tdd:716};
+const CARD_W = 254, ROW_H = 100;
+const ST = {draft:'草稿', committed:'已锁定', pending:'未处理', done:'已完成', split:'已拆分'};
+const OG = {new:'新增', changed:'变更'};
+const CMDS = [
+  {u:'/ait prd create <[PRD]-id> [--action add|modify] "<意图>"', d:'PRD 讨论：取背景 → AI 讨论 → 草稿直写工作区'},
+  {u:'/ait prd confirm [--version <v>]', d:'需求层锁定（需二次确认）'},
+  {u:'/ait fsd create <[FSD]-id> --parent <[PRD]-id> "<意图>"', d:'FSD 讨论：从 PRD 派生顶层方案'},
+  {u:'/ait fsd decompose <[FSD]-parent:split> <[FSD]-child> "<意图>"', d:'FSD 递归分解（触发 ait-fsd-decompose skill）'},
+  {u:'/ait fsd confirm [--version <v>]', d:'方案层锁定（需二次确认）'},
+  {u:'/ait tdd create <[TDD]-id> --parent <[FSD]-id> "<意图>"', d:'TDD 讨论：实现蓝图'},
+  {u:'/ait tdd confirm [--version <v>]', d:'实现层锁定（需二次确认）'},
+  {u:'/ait codegen prepare <[TDD]-id> --version <v>', d:'交付 codegen bundle'},
+  {u:'/ait version confirm <v>', d:'版本级门禁确认（需二次确认）'},
+  {u:'/ait version merge <v>', d:'合入基线（需二次确认）'},
+  {u:'/ait state', d:'当前版本与阶段'},
+  {u:'/ait deps <chunk-id>', d:'查询 chunk 依赖'},
+  {u:'/ait search <关键词>', d:'全文检索 chunk'},
+  {u:'/ait help', d:'列出可用命令'},
+];
+
+/* ---------------- 初始 mock：图书馆管理系统（已有 baseline v0.3） ---------------- */
+const BASE_CHUNKS = [
+  {id:'[PRD]-borrow', layer:'prd', title:'图书借阅', status:'committed', origin:'baseline'},
+  {id:'[PRD]-catalog', layer:'prd', title:'馆藏编目', status:'committed', origin:'baseline'},
+  {id:'[PRD]-member', layer:'prd', title:'读者管理', status:'committed', origin:'baseline'},
+  {id:'[FSD]-catalog-service', layer:'fsd', title:'编目服务设计', status:'committed', origin:'baseline'},
+  {id:'[FSD]-member-service', layer:'fsd', title:'读者服务设计', status:'committed', origin:'baseline'},
+  {id:'[TDD]-catalog-service.ts', layer:'tdd', title:'编目服务实现蓝图', status:'committed', origin:'baseline'},
+];
+const BASE_EDGES = [
+  {from:'[PRD]-catalog', to:'[FSD]-catalog-service', type:'derives'},
+  {from:'[PRD]-member', to:'[FSD]-member-service', type:'derives'},
+  {from:'[FSD]-catalog-service', to:'[TDD]-catalog-service.ts', type:'details'},
+];
+
+function initState(){
+  return {
+    version:'v0.4', baseline:'v0.3', step:1, sub:'idle', phase:'prd-creating',
+    running:false, pendingKey:null, leftMini:true, rightMini:true, autoOpenChat:true, unread:0,
+    chunks:BASE_CHUNKS.map(c=>({...c})), edges:BASE_EDGES.map(e=>({...e})),
+    filter:new Set(['prd','fsd','tdd']), focusOnly:false, selected:null,
+    msgs:[], lastCmd:'—', menuOpenAt:0, menuTarget:null, modal:null, form:null, cmdSeq:0,
+  };
+}
+let S = initState();
+
+/* ---------------- 通用辅助 ---------------- */
+const q = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byId = id => S.chunks.find(c => c.id === id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const now = () => new Date().toLocaleTimeString('zh-CN', {hour12:false});
+const busy = () => S.running;
+const merged = () => S.step >= STEPS.length;
+const stageName = i => i >= STEPS.length ? '版本已合并' : STEPS[i].t;
+const involved = c => c.origin !== 'baseline';
+let toastTimer = null;
+function toast(t){ const el=q('#toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove('on'),2200); }
+function ensureChat(){ if(S.rightMini && S.autoOpenChat){ S.rightMini=false; S.unread=0; } }
+function addMsg(m){ m.ts=m.ts||now(); S.msgs.push(m); if(S.rightMini){ S.unread++; if(S.autoOpenChat) S.rightMini=false; } renderChat(); }
+function fillInput(t){ const el=q('#input'); el.value=t; el.focus(); el.dispatchEvent(new Event('input')); }
+
+/* ---------------- 服务端菜单矩阵（mock：WorkflowState.menu） ---------------- */
+function fsdChildId(prdId){
+  const slug = prdId.replace('[PRD]-','');
+  let id = '[FSD]-'+slug+'-service', n=2;
+  while(byId(id)) id = '[FSD]-'+slug+'-service-'+n++;
+  return id;
+}
+function formDesignPrd(c){
+  return {title:'设计 PRD', description:'在对话里执行 /ait prd create；草稿直写 versions/'+S.version+'/prd/，未锁定前状态为「草稿」。',
+    fields:[{key:'intent',label:'要设计的 PRD 内容',kind:'textarea',required:true,placeholder:'例如：借阅逾期自动计算罚金，并支持读者自助查询逾期记录…'}],
+    template:'/ait prd create '+c.id+' --action modify "{{intent}}"', impact:['写入版本工作副本，merge 前不触碰基线','由 AIT 校验 PRD 契约（用户故事 + EARS 验收标准）']};
+}
+function formDesignFsd(c){
+  const id = fsdChildId(c.id);
+  return {title:'设计 FSD', description:'以整个 PRD 文件为输入设计顶层 FSD（ait fsd create），产出后该 FSD 处于「未处理」。',
+    fields:[{key:'intent',label:'要设计的 FSD 内容',kind:'textarea',required:true,placeholder:'例如：划分借阅受理、归还处理、逾期计算三个功能块，给出能力契约与模块验收条目…'}],
+    template:'/ait fsd create '+id+' --parent '+c.id+' --action add "{{intent}}"',
+    impact:['新建 FSD 文件（root + N 功能 split + 恰 1 个 :TEST）','建 derives 边到 '+c.id]};
+}
+function formDecompose(c){
+  const split = c.id+':lending';
+  return {title:'Decompose（按组织架构拆分）', skill:'ait-fsd-decompose',
+    description:'拆出子 FSD 前，agent 的 skill 会提示先确认组织/小组边界，再给出「组织结构 → FSD tree」对照表。',
+    fields:[
+      {key:'child',label:'子 FSD 根 id',kind:'text',required:true,defaultValue:'[FSD]-lending-team'},
+      {key:'team',label:'负责团队 / 小组',kind:'text',required:true,placeholder:'借阅组'},
+      {key:'duty',label:'职责边界（对外提供什么）',kind:'text',required:true,placeholder:'借阅受理与归还核验，不负责逾期计费'},
+      {key:'intent',label:'拆分意图',kind:'textarea',placeholder:'树深度不超过 2 层，未独立成组的职责并入既有功能块…'},
+    ],
+    template:'/ait fsd decompose '+split+' {{child}} "组织：{{team}}；职责边界：{{duty}}；拆分意图：{{intent}}"',
+    impact:['新建子 FSD 文件并建 decomposes 边','父模块 TEST 覆盖记录追加 child_tests']};
+}
+function formDesignTdd(c){
+  const id = '[TDD]-'+c.id.replace('[FSD]-','').replace(/[^a-z0-9-]/gi,'')+'.ts';
+  return {title:'设计 TDD', description:'为该 FSD 生成实现蓝图（ait tdd create）。',
+    fields:[{key:'intent',label:'实现设计要点',kind:'textarea',required:true,placeholder:'例如：按功能块拆分单测场景，给出 target_file 与依赖…'}],
+    template:'/ait tdd create '+id+' --parent '+c.id+' "{{intent}}"', impact:['新建 TDD 文件并建 details 边']};
+}
+const note = t => ({note:t});
+function menuFor(c){
+  if(busy()||merged()) return [note(busy()?'正在执行中，请稍候':'版本已合并（仅预览），不可操作')];
+  if(c.layer==='prd'){
+    if(S.step===1) return [{label:'设计 PRD',desc:'弹框输入内容 → 装配 /ait prd create → 在对话里执行',act:{kind:'form',form:formDesignPrd(c)}}];
+    if(S.step===3) return [{label:'设计 FSD',desc:'弹框输入内容 → 装配 /ait fsd create → 在对话里执行',act:{kind:'form',form:formDesignFsd(c)}}];
+    return [note('需求 chunk：本阶段没有 chunk 级操作')];
+  }
+  if(c.layer==='fsd'){
+    if(c.status==='pending' && S.step===3) return [
+      {label:'Decompose（按组织架构拆分）',desc:'ait-fsd-decompose skill：先确认组织 → 再形成合理 FSD tree',act:{kind:'form',form:formDecompose(c)}},
+      {label:'标记设计完成',desc:'编排型动作（无对应 /ait 命令），只记录派生标记',act:{kind:'orchestration',action:'mark-done',chunkId:c.id}},
+    ];
+    if(c.status==='done' && S.step===5) return [{label:'设计 TDD',desc:'弹框输入内容 → 装配 /ait tdd create',act:{kind:'form',form:formDesignTdd(c)}}];
+    if(c.origin==='baseline') return [note('基线 chunk（本次迭代未涉及），只读')];
+    return [note(c.status==='split'?'已拆分：请在子 FSD 上继续 Decompose / 标记设计完成':'已完成：本阶段没有 chunk 级操作')];
+  }
+  return [note(c.origin==='baseline'?'基线 chunk（本次迭代未涉及），只读':'实现 chunk：本阶段没有 chunk 级操作')];
+}
+
+/* ---------------- 命令装配（服务端模板 + 前端只填字段） ---------------- */
+function quoteEscape(v){ return String(v==null?'':v).replace(/\\/g,'\\\\').replace(/"/g,'\\"'); }
+function buildCommand(form, values){
+  return form.template.replace(/\{\{(\w+)\}\}/g, (_,k)=>quoteEscape(values[k]||''));
+}
+function assemble(template){ return template.replace(/<v>/g, S.version); }
+
+/* ---------------- 命令执行（模拟统一命令面 + SSE 事件序列） ---------------- */
+function parseCommand(raw){
+  const text = raw.trim();
+  if(!/^\/ait(\s|$)/.test(text)) return {type:'text', text};
+  const body = text.replace(/^(\/ait)\s+/,'');
+  const confirmed = /\s--confirm-token\s+\S+\s*$/.test(body);
+  const t = body.replace(/\s--confirm-token\s+\S+\s*$/,'');
+  const intent = (/\"([^\"]*)\"\s*$/.exec(t)||[])[1] || '';
+  const head = t.replace(/\s*\"[^\"]*\"\s*$/,'').trim();
+  const w = head.split(/\s+/);
+  let p;
+  if(w[0]==='prd'&&w[1]==='create') p={type:'discussion', layer:'prd', id:w[2], intent};
+  else if(w[0]==='fsd'&&w[1]==='create') p={type:'discussion', layer:'fsd', id:w[2], parent:w[w.indexOf('--parent')+1], intent};
+  else if(w[0]==='fsd'&&w[1]==='decompose') p={type:'discussion', layer:'fsd', skill:true, parent:w[2], id:w[3], intent};
+  else if(w[0]==='tdd'&&w[1]==='create') p={type:'discussion', layer:'tdd', id:w[2], parent:w[w.indexOf('--parent')+1], intent};
+  else if(['prd','fsd','tdd'].includes(w[0])&&w[1]==='confirm') p={type:'exec', dangerous:true, kind:'layer-confirm', layer:w[0]};
+  else if(['prd','fsd','tdd'].includes(w[0])&&w[1]==='revert') p={type:'exec', dangerous:true, kind:'layer-revert', layer:w[0]};
+  else if(w[0]==='codegen'&&w[1]==='prepare') p={type:'exec', kind:'codegen', id:w[2]};
+  else if(w[0]==='version'&&w[1]==='confirm') p={type:'exec', dangerous:true, kind:'version-confirm'};
+  else if(w[0]==='version'&&w[1]==='merge') p={type:'exec', dangerous:true, kind:'version-merge'};
+  else if(w[0]==='version'&&w[1]==='revert') p={type:'exec', dangerous:true, kind:'version-revert'};
+  else if(['state','help','deps','search','resume'].includes(w[0])) p={type:'exec', kind:'read', id:w[1]||''};
+  else p={type:'invalid'};
+  p.raw=text; p.confirmed=confirmed; p.body=t;
+  return p;
+}
+
+/** 命令回执落到真实状态（原型里代替 ait-core 的 phase / validator）。 */
+function applyCommand(p){
+  const v=S.version;
+  if(p.type==='discussion'){
+    if(p.layer==='prd'){
+      const c=byId(p.id);
+      if(c){ c.origin = c.origin==='baseline'?'changed':c.origin; c.status='draft'; }
+      else S.chunks.push({id:p.id,layer:'prd',title:'本版本新增需求',status:'draft',origin:'new'});
+      S.step=1; S.sub='draft'; S.phase='prd-creating';
+      return {ok:true, file:'versions/'+v+'/prd/'+p.id+'.md', detail:'草稿已写入（PRD 契约 / EARS 校验通过）'};
+    }
+    if(p.layer==='fsd'){
+      if(p.skill){
+        const child=p.id||'[FSD]-lending-team';
+        if(!byId(child)) S.chunks.push({id:child,layer:'fsd',title:'借阅受理小组模块',status:'pending',origin:'new'});
+        const parentId=String(p.parent||'').split(':')[0], pf=byId(parentId);
+        if(pf) pf.status='split';
+        if(!S.edges.some(e=>e.type==='decomposes'&&e.to===child)) S.edges.push({from:p.parent,to:child,type:'decomposes'});
+        return {ok:true, file:'versions/'+v+'/fsd/'+child+'.md', detail:'decomposes 边已建立；父模块 TEST 的 child_tests 已追加'};
+      }
+      if(!byId(p.id)) S.chunks.push({id:p.id,layer:'fsd',title:'本版本新增方案模块',status:'pending',origin:'new'});
+      else { const c=byId(p.id); c.status='pending'; c.origin=c.origin==='baseline'?'changed':c.origin; }
+      const prd=p.parent||'[PRD]-borrow';
+      if(!S.edges.some(e=>e.type==='derives'&&e.to===p.id)) S.edges.push({from:prd,to:p.id,type:'derives'});
+      S.step=3; S.sub='locked'; S.phase='fsd-creating';
+      return {ok:true, file:'versions/'+v+'/fsd/'+p.id+'.md', detail:'顶层 FSD 已派生自 '+prd};
+    }
+    if(p.layer==='tdd'){
+      if(!byId(p.id)) S.chunks.push({id:p.id,layer:'tdd',title:'本版本新增实现蓝图',status:'draft',origin:'new'});
+      if(!S.edges.some(e=>e.type==='details'&&e.to===p.id)) S.edges.push({from:p.parent,to:p.id,type:'details'});
+      S.step=5; S.sub='draft'; S.phase='tdd-creating';
+      return {ok:true, file:'versions/'+v+'/tdd/'+p.id+'.md', detail:'TDD 草稿已写入（含 target_file 绑定）'};
+    }
+  }
+  if(p.kind==='layer-confirm'){
+    const next={prd:3,fsd:5,tdd:7}[p.layer];
+    S.step=next; S.sub='idle'; S.phase=STEPS[next].phase;
+    for(const c of S.chunks) if(c.status==='draft'||c.status==='pending') c.status='committed';
+    return {ok:true, detail:p.layer.toUpperCase()+' 层已冻结，进入「'+stageName(S.step)+'」'};
+  }
+  if(p.kind==='layer-revert'){
+    const back={prd:1,fsd:3,tdd:5}[p.layer];
+    S.step=back; S.sub='idle'; S.phase=STEPS[back].phase;
+    return {ok:true, detail:p.layer.toUpperCase()+' 层已解锁，回到「'+stageName(back)+'」'};
+  }
+  if(p.kind==='codegen'){ S.step=8; S.phase='codegen'; return {ok:true, detail:'codegen bundle 已交付（sha256 校验通过）'}; }
+  if(p.kind==='version-confirm'){ S.step=9; S.phase='version-confirm'; return {ok:true, detail:'六不变式与验收命令终检通过'}; }
+  if(p.kind==='version-merge'){
+    S.step=10; S.phase='merged';
+    for(const c of S.chunks){ c.origin='baseline'; c.status='committed'; }
+    return {ok:true, detail:'版本 '+v+' 已合入基线，新增 / 变更标识清除'};
+  }
+  if(p.kind==='version-revert'){ S = Object.assign(S, initState()); return {ok:true, detail:'整版退出，已回到初始演示状态'}; }
+  if(p.kind==='read') return {ok:true, detail:p.body+' · 查询完成（版本 '+v+'，阶段 '+S.phase+'）'};
+  return {ok:false, code:'COMMAND_NOT_ALLOWED', detail:'命令不在白名单内，或未通过 classifyArgs'};
+}
+
+/** 服务端差集门禁（router.confirmGate）：手输与 GUI 装配共用，只在 messages 投递口判一次。 */
+function gateCheck(p){
+  if(p.kind==='layer-confirm'&&p.layer==='fsd'){
+    const pending=S.chunks.filter(c=>c.layer==='fsd'&&c.status==='pending');
+    if(pending.length) return {code:'WORKFLOW_GATE_BLOCKED',detail:'方案设计中仍有 '+pending.length+' 个未处理 FSD：'+pending.map(c=>c.id).join('、')+'（右击 Decompose / 标记设计完成）'};
+  }
+  return null;
+}
+function cmdLog(card, line){ card.log.push(line); renderChat(); }
+function skillMessages(p){
+  addMsg({type:'text',who:'AIT',cls:'skill',text:'[AIT skill · ait-fsd-decompose] 已注入（触发：/ait fsd decompose；手输与 GUI 装配命中同一注入点）\n规则：先确认组织 / 小组边界，再按 Conway 映射画 FSD tree；信息不足时停下来提问。'});
+  addMsg({type:'text',who:'AI',text:'在拆出 '+p.id+' 之前，请先确认组织架构：\n1. '+(p.parent||'父 split')+' 目前归属哪个团队 / 小组？\n2. 子模块是否对应一个可独立负责的小组？\n3. 小组之间的接口 / 交接边界是什么？\n\n组织结构 → FSD tree 对照表（建议）：\n  借阅组 · 借阅受理与归还核验 → [FSD]-lending-team（父 '+p.parent+'，树深度 2）\n  计费组 · 逾期与罚金计算   → 暂不拆，独立成组后再 decompose\n  编目组 · 馆藏编目         → [FSD]-catalog-service（已存在，不重复拆）\n\n按组织架构拆分可避免「一个小组多份重叠模块」与无收益的过深树。',
+    suggestions:['按借阅组划分：借阅受理与归还核验由借阅组独立负责，逾期计费暂不拆','先只拆借阅受理，其余职责并入既有功能块']});
+}
+async function runDiscussion(p, card){
+  cmdLog(card,'command_started · 已投递到会话 sess-demo-01（sendMessage）');
+  await sleep(220);
+  cmdLog(card,'prepare_discussion · '+(p.skill?'decompose':'create')+' 背景已取（context_token 不下发模型）');
+  if(p.skill) skillMessages(p);
+  else addMsg({type:'text',who:'AI',text:'[AIT 上下文注入 · '+p.layer.toUpperCase()+' 讨论] 已附讨论背景。\n本轮最多 6 次只读核查，收敛后输出 ait-chunk 围栏。'+(p.intent?'\n用户意图：'+p.intent:'')});
+  await sleep(300);
+  cmdLog(card,'tool_use · Read/Grep（只读，cwd 限定项目目录）');
+  addMsg({type:'text',who:'AI',text:p.skill
+    ? '组织边界已确认，树形合理（一层父 split → 一个子 FSD 根）。产出 ait-chunk 围栏：root + N 功能 split + 恰 1 个 :TEST。'
+    : '讨论收敛，产出 ait-chunk 围栏（根 chunk + 本次新增 / 变化的功能 split）。'});
+  await sleep(300);
+  const r=applyCommand(p);
+  cmdLog(card,'draft_written · '+r.file);
+  addMsg({type:'text',who:'AIT',cls:'result',text:'✓ '+r.detail});
+  await sleep(180);
+  cmdLog(card,'command_result · ok · '+(p.skill?'decompose':'create'));
+  return r;
+}
+async function runExec(p, card){
+  cmdLog(card,'command_started · 已投递到会话 sess-demo-01（sendMessage）');
+  await sleep(240);
+  const r=applyCommand(p);
+  cmdLog(card,'command_result · '+(r.ok?'ok':'err')+' · '+r.detail+(r.code?' · '+r.code:''));
+  addMsg({type:'text',who:'AIT',cls:r.ok?'result':'',text:(r.ok?'✓ ':'✗ ')+r.detail+(r.code?'（'+r.code+'）':'')});
+  return r;
+}
+
+/** 唯一执行通道：GUI 表单与用户手输都调用它 */
+async function deliver(raw, opts={}){
+  const text=String(raw||'').trim();
+  if(!text) return;
+  if(S.running){ toast('正在执行中，请稍候'); return; }
+  ensureChat();
+  const p=parseCommand(text);
+  S.running=true; S.pendingKey=opts.key||'cmd'; S.lastCmd=text.length>86?text.slice(0,86)+'…':text; S.cmdSeq++;
+  if(p.type==='text'){
+    addMsg({type:'user',text});
+    render();
+    await sleep(360);
+    addMsg({type:'text',who:'AI',text:'收到。若想通过对话执行操作，请自己输入 /ait 命令，例如 /ait state 或 /ait fsd decompose <父split> <子根> "意图"；对话区不会替你封装命令。'});
+    S.running=false; S.pendingKey=null; render(); return;
+  }
+  const card={type:'cmd', id:S.cmdSeq, display:text, state:'running', log:[], token:null};
+  addMsg(card); render();
+  const gate=gateCheck(p);
+  if(gate){
+    await sleep(200);
+    cmdLog(card,'command_result · err · '+gate.code+' · '+gate.detail);
+    addMsg({type:'text',who:'AIT',text:'⚠ '+gate.code+' · '+gate.detail});
+    card.state='err'; S.running=false; S.pendingKey=null; render(); return;
+  }
+  if(p.dangerous && !p.confirmed){
+    await sleep(260);
+    card.state='confirm'; card.token='ct-demo-'+S.cmdSeq;
+    cmdLog(card,'confirm_required · 安全确认（同一命令 + 一次性 token，不是业务动作封装）');
+    S.running=false; S.pendingKey=null; render(); return;
+  }
+  if(p.confirmed) cmdLog(card,'confirm_resolved · 已重发同一命令原文 + --confirm-token ***');
+  const r = p.type==='discussion' ? await runDiscussion(p,card) : p.type==='invalid' ? await runExec({type:'exec',kind:'invalid',body:text},card) : await runExec(p,card);
+  card.state=r.ok?'ok':'err';
+  S.running=false; S.pendingKey=null; render();
+}
+function resolveConfirm(card){
+  if(S.running) return;
+  ensureChat();
+  S.running=true; S.pendingKey='confirm'; card.state='running'; render();
+  cmdLog(card,'$ '+card.display+' --confirm-token '+card.token);
+  (async()=>{
+    await sleep(200);
+    const p=parseCommand(card.display+' --confirm-token '+card.token);
+    cmdLog(card,'confirm_resolved · token 一次性消费');
+    const r=await runExec(p,card);
+    card.state=r.ok?'ok':'err'; S.running=false; S.pendingKey=null; render();
+  })();
+}
+
+/* ---------------- 主图动作（工作流条 / 操作栏） ---------------- */
+function stageActions(){
+  if(merged()) return [{label:'新建下一个版本',act:{kind:'reset'}}];
+  const v=S.version;
+  if(S.step===1) return [
+    ...(S.sub==='draft'?[{label:'丢弃（编排）',act:{kind:'orchestration',action:'discard'}}]:[]),
+    {label:'确认锁定',act:{kind:'command',cmd:'/ait prd confirm --version '+v}},
+  ];
+  if(S.step===3) return [
+    {label:'设计 FSD',act:{kind:'form',form:formDesignFsd(byId('[PRD]-borrow')||{id:'[PRD]-borrow'})}},
+    {label:'继续往下走',act:{kind:'command',cmd:'/ait fsd confirm --version '+v}},
+  ];
+  if(S.step===5) return [
+    {label:'设计 TDD',act:{kind:'form',form:formDesignTdd(byId('[FSD]-borrow-service')||{id:'[FSD]-catalog-service'})}},
+    {label:'实现锁定',act:{kind:'command',cmd:'/ait tdd confirm --version '+v}},
+  ];
+  if(S.step===7) return [{label:'执行代码生成',act:{kind:'command',cmd:'/ait codegen prepare [TDD]-catalog-service.ts --version '+v}}];
+  if(S.step===8) return [{label:'执行版本锁定',act:{kind:'command',cmd:'/ait version confirm '+v}}];
+  if(S.step===9) return [{label:'执行版本合并',act:{kind:'command',cmd:'/ait version merge '+v}}];
+  return [];
+}
+function runAct(act){
+  if(busy()){ toast('正在执行中，请稍候'); return; }
+  if(act.kind==='form') openForm(act.form);
+  else if(act.kind==='command') void deliver(act.cmd,{key:'stage:'+act.cmd});
+  else if(act.kind==='reset'){ S=initState(); render(); toast('已重置演示'); }
+  else if(act.kind==='orchestration') runOrchestration(act);
+}
+function runOrchestration(act){
+  if(act.action==='discard'){
+    ensureChat(); S.running=true; S.pendingKey='discard'; render();
+    addMsg({type:'text',who:'AIT',text:'[编排] discard · 无单条 /ait 命令：服务端按「快照 → /ait version revert → 同号重建 → 重放已确认层」逐条投递到可见会话。'});
+    setTimeout(()=>{
+      S.chunks=S.chunks.filter(c=>c.status!=='draft');
+      S.sub='idle'; S.running=false; S.pendingKey=null;
+      addMsg({type:'text',who:'AIT',cls:'result',text:'✓ 未确认内容已删除，回到「需求规划中」idle'});
+      render();
+    },520);
+  }else if(act.action==='mark-done'){
+    ensureChat();
+    const c=byId(act.chunkId); if(c) c.status='done';
+    addMsg({type:'text',who:'AIT',cls:'result',text:'[编排] mark-done '+act.chunkId+' · 派生标记（无 /ait 命令），设计定稿、不再拆分'});
+    render();
+  }
+}
+
+/* ---------------- 弹框：命令装配表单 / 说明 ---------------- */
+function openForm(form){
+  S.form={...form, values:{}};
+  for(const f of form.fields) S.form.values[f.key]=f.defaultValue||'';
+  S.modal='form'; closeMenu(); renderModal();
+}
+function openHelp(){ S.modal='help'; closeMenu(); renderModal(); }
+function closeModal(){ S.modal=null; S.form=null; q('#mask').classList.remove('on'); }
+function currentPreview(){ return S.form?buildCommand(S.form,S.form.values):''; }
+function renderModal(){
+  const m=q('#modal'), mask=q('#mask');
+  if(!S.modal){ mask.classList.remove('on'); m.innerHTML=''; return; }
+  mask.classList.add('on');
+  if(S.modal==='help'){
+    m.innerHTML='<h2>第九版本：产品操作一致性</h2><div class="sub">单文件零依赖原型 · 命令名对齐 ait-core CLI 与 ait-agent 命令注册表 · 本页不发请求、不落盘</div>'
+      +'<h3>规则</h3><ul>'
+      +'<li>右边就是<b>对话</b>：不封装任何 <code>/ait</code> 业务动作。想执行就在输入框自己敲 <code>/ait prd create …</code>；斜杠补全只填文本，不发送。</li>'
+      +'<li>对话里唯一可点的按钮是<b>安全确认卡</b>（<code>confirm_required</code> 后带一次性 token 重发同一条命令）与「填入输入框」建议。</li>'
+      +'<li><b>主图</b>封装命令：右击 chunk → 弹框输入内容 → 实时预览命令 → 提交；对话框显示 <code>command_started / text_delta / tool_use / draft_written / command_result</code> 全过程与结果。</li>'
+      +'<li>两条来源共用同一 <code>deliver(text)</code>：同一会话、同一白名单、同一门禁（<code>confirmGate</code>）、同一 skill 注入点。</li>'
+      +'<li><b>ait-fsd-decompose skill</b>（在 agent 中）：按组织架构拆分，先问团队 / 小组 / 职责边界，再给「组织结构 → FSD tree」对照表，形成合理拆分。</li>'
+      +'<li>编排型动作（丢弃、标记设计完成）没有单条 <code>/ait</code> 命令，走 <code>/api/workflow/step|chunk</code>，但每条底层命令同样回显到对话。</li>'
+      +'</ul><h3>演示脚本</h3><ol>'
+      +'<li>右击 <code>[PRD]-borrow</code> → 设计 PRD → 填内容 → 提交（看对话过程 + 主图变「草稿 / 变更」）。</li>'
+      +'<li>点工作流条的「确认锁定」→ 安全确认卡 → 进入方案设计中。</li>'
+      +'<li>右击 <code>[PRD]-borrow</code> → 设计 FSD → 提交，出现 <code>[FSD]-borrow-service</code>（未处理）。</li>'
+      +'<li>右击该 FSD → Decompose（按组织架构拆分）→ 填组织 / 职责 → 提交，看 skill 注入、组织架构提问与 tree 对照表。</li>'
+      +'<li>在对话框手输下面这条与第 4 步完全相同的命令，验证一致性；接着用工作流条走到版本合并。</li>'
+      +'</ol><h3>示例命令（点击填入输入框，不会自动执行）</h3><div class="sugs" id="helpSugs"></div>'
+      +'<div class="foot"><button class="btn pri" data-act="close-modal">关闭</button></div>';
+    const ex=[
+      '/ait state',
+      '/ait prd create [PRD]-borrow --action modify "借阅逾期自动计算罚金，支持读者自助查询"',
+      '/ait fsd create [FSD]-borrow-service --parent [PRD]-borrow --action add "划分借阅受理、归还处理、逾期计算三个功能块"',
+      '/ait fsd decompose [FSD]-borrow-service:lending [FSD]-lending-team "组织：借阅组；职责边界：借阅受理与归还核验；拆分意图：树深度不超过 2 层"',
+      '/ait version merge v0.4',
+    ];
+    q('#helpSugs').innerHTML=ex.map(t=>'<button data-act="fill" data-text="'+esc(t)+'">'+esc(t.length>64?t.slice(0,64)+'…':t)+'</button>').join('');
+    return;
+  }
+  const f=S.form;
+  const rows=f.fields.map(fd=>'<tr><th>'+esc(fd.label)+(fd.required?' <em>*</em>':'')+'</th><td>'
+    +(fd.kind==='textarea'
+      ? '<textarea data-field="'+esc(fd.key)+'" placeholder="'+esc(fd.placeholder||'')+'">'+esc(f.values[fd.key])+'</textarea>'
+      : '<input data-field="'+esc(fd.key)+'" value="'+esc(f.values[fd.key])+'" placeholder="'+esc(fd.placeholder||'')+'">')
+    +'</td></tr>').join('');
+  m.innerHTML='<h2>'+esc(f.title)+'</h2><div class="sub">'+esc(f.description)+'　·　命令模板由服务端下发，前端只填字段与引号转义。</div>'
+    +(f.skill?'<div class="skillbox"><b>skill: '+esc(f.skill)+'（ait-agent）</b><br>提示用户按组织架构拆分：先确认团队 / 小组 / 职责边界，再给出「组织结构 → FSD tree」对照表；一次 decompose = 一个父 split → 一个子 FSD 根，未独立成组的职责不拆。</div>':'')
+    +'<h3>输入内容</h3><table class="form-tb">'+rows+'</table>'
+    +'<h3>命令预览（提交后投递到当前可见会话）</h3><div class="preview" id="preview"></div>'
+    +'<h3>影响</h3><ul>'+f.impact.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>'
+    +'<div class="form-err" id="formErr"></div>'
+    +'<div class="foot"><span style="font-size:10px;color:var(--muted)">结果回到右侧对话区；主图由回执刷新</span><div class="spacer"></div>'
+    +'<button class="btn" data-act="close-modal">取消</button><button class="btn pri" data-act="submit-form" id="submitForm">发给对话执行</button></div>';
+  updatePreview();
+}
+function updatePreview(){ const el=q('#preview'); if(el&&S.form) el.textContent=currentPreview(); }
+function submitForm(){
+  if(!S.form) return;
+  const miss=S.form.fields.find(fd=>fd.required&&!String(S.form.values[fd.key]||'').trim());
+  if(miss){ q('#formErr').textContent='请填写「'+miss.label+'」'; return; }
+  const cmd=currentPreview(), key='form:'+S.form.title; closeModal(); void deliver(cmd,{key});
+}
+
+/* ---------------- 渲染 ---------------- */
+function layout(){
+  const idx={prd:0,fsd:0,tdd:0};
+  for(const c of S.chunks){ c.x=X[c.layer]; c.y=36+idx[c.layer]*ROW_H; idx[c.layer]++; }
+}
+function cardHtml(c){
+  const tags=[];
+  if(c.origin==='new') tags.push('<span class="tag new">新增</span>');
+  if(c.origin==='changed') tags.push('<span class="tag changed">变更</span>');
+  if(c.status==='draft') tags.push('<span class="tag draft">草稿</span>');
+  if(c.status==='pending') tags.push('<span class="tag pending">未处理</span>');
+  if(c.status==='done') tags.push('<span class="tag done">已完成</span>');
+  if(c.status==='split') tags.push('<span class="tag split">已拆分</span>');
+  const rel=S.edges.find(e=>e.to===c.id);
+  const cls=['card',c.layer,c.origin,c.status,c.selected?'sel':'',S.selected===c.id?'sel':''];
+  if(c.origin==='baseline') cls.push('base');
+  if(S.focusOnly&&!involved(c)) cls.push('dim');
+  if(!S.filter.has(c.layer)) return '';
+  return '<div class="'+cls.filter(Boolean).join(' ')+'" style="left:'+c.x+'px;top:'+c.y+'px" data-id="'+esc(c.id)+'">'
+    +'<div class="ch"><span class="nm">'+esc(c.id)+'</span><span class="tags">'+tags.join('')+'</span></div>'
+    +'<div class="cb">'+esc(c.title)+'</div>'
+    +'<div class="cf"><span class="rel">'+(rel?esc(rel.type+' ← '+rel.from):'—')+'</span><span style="margin-left:auto">'+esc(c.layer.toUpperCase())+'</span></div></div>';
+}
+function edgesHtml(){
+  return '<svg viewBox="0 0 1010 560">'+S.edges.map(e=>{
+    const a=byId(String(e.from).split(':')[0]), b=byId(e.to);
+    if(!a||!b||!a.x&&a.x!==0||!b.x&&b.x!==0) return '';
+    const x1=a.x+CARD_W, y1=a.y+34, x2=b.x, y2=b.y+34, mx=(x1+x2)/2;
+    const dim=(!S.filter.has(a.layer)||!S.filter.has(b.layer)||(S.focusOnly&&a.origin==='baseline'&&b.origin==='baseline'))?' dim':'';
+    return '<path class="edge '+e.type+dim+'" d="M '+x1+' '+y1+' C '+mx+' '+y1+', '+mx+' '+y2+', '+x2+' '+y2+'"/>';
+  }).join('')+'</svg>';
+}
+function renderGraph(){
+  layout();
+  q('#canvas').innerHTML=edgesHtml()+S.chunks.map(cardHtml).join('');
+  q('#graphCount').textContent=S.chunks.length+' chunks / '+S.edges.length+' 边 · 当前 '+stageName(S.step);
+}
+function renderTree(){
+  q('#tree').innerHTML=LAYERS.map(l=>{
+    const cs=S.chunks.filter(c=>c.layer===l.k);
+    const pending=cs.filter(c=>c.status==='pending').length;
+    return '<div class="grp"><div class="grp-h" data-act="filter-layer" data-layer="'+l.k+'"><span class="dot '+l.k+'"></span>'+l.name
+      +'<span class="cnt">'+cs.length+(pending?' · 未处理 '+pending:'')+'</span></div>'
+      +cs.map(c=>'<div class="crow'+(S.selected===c.id?' sel':'')+'" data-act="select" data-id="'+esc(c.id)+'"><span class="cid">'+esc(c.id)+'</span>'
+        +(c.origin!=='baseline'?'<span class="tag '+c.origin+'">'+OG[c.origin]+'</span>':'')+'</div>').join('')+'</div>';
+  }).join('');
+  q('#railLeftCnt').textContent=S.chunks.length;
+}
+function renderWorkflow(){
+  q('#verBadge').innerHTML='<span class="badge">'+esc(S.version)+' <code>based on '+esc(S.baseline)+'</code></span>';
+  q('#phaseBadge').innerHTML='<span class="badge ro">'+esc(S.phase)+' · '+esc(stageName(S.step))+'</span>';
+  q('#wfNow').textContent='当前：'+stageName(S.step)+(S.sub!=='idle'?'（'+S.sub+'）':'');
+  q('#progress').textContent=Math.min(S.step,10)+' / 10';
+  q('#steps').innerHTML=STEPS.map((s,i)=>{
+    const cls=['tnode',i<S.step?'done':'',i===S.step?'now':'',i>S.step?'locked':'',(S.running&&i===S.step)?'running':''];
+    const go=i===S.step&&!busy()&&!merged()?'<span class="go">执行</span>':'';
+    return '<button class="'+cls.filter(Boolean).join(' ')+'" data-act="wf-node" data-step="'+i+'" title="'+esc(s.cmd)+'">'
+      +'<div class="n">STEP '+(i+1)+'</div><div class="l">'+esc(s.t)+'</div><div class="en">'+esc(s.cmd)+'</div>'+go+'</button>';
+  }).join('');
+}
+function renderOpbar(){
+  const acts=stageActions();
+  q('#opbar').innerHTML='<span class="hint">主图操作：<b>'+esc(stageName(S.step))+'</b>'+(S.pendingKey?' · <span class="spin"></span>执行中':'')+'</span>'
+    +acts.map((a,i)=>'<button class="btn sm'+(i===acts.length-1?' pri':'')+'" data-act="op" data-i="'+i+'"'+(busy()?' disabled':'')+'>'+esc(a.label)
+      +(busy()&&S.pendingKey==='stage:'+(a.act.cmd||'')?'<span class="spin"></span>':'')+'</button>').join('');
+  q('#filters').innerHTML=LAYERS.map(l=>'<button class="chip-t'+(S.filter.has(l.k)?' on':'')+'" data-act="filter-layer" data-layer="'+l.k+'">'+l.name+'</button>').join('')
+    +'<button class="chip-t'+(S.focusOnly?' on':'')+'" data-act="focus-only">仅看本版本涉及</button>';
+  q('#legend').innerHTML=[['new','新增'],['changed','变更'],['pending','未处理'],['draft','草稿'],['done','已完成'],['base','基线']]
+    .map(([k,t])=>'<span class="lg"><span class="ldot '+k+'"></span>'+t+'</span>').join('')
+    +'<span class="lg">右击 chunk = 装配命令　·　右侧对话 = 手输 /ait 与执行回执</span>';
+}
+function renderChat(){
+  q('#msgs').innerHTML=S.msgs.length?S.msgs.map(m=>{
+    if(m.type==='cmd'){
+      const st={running:'执行中…',ok:'ok',err:'失败',confirm:'待确认'}[m.state];
+      return '<div class="cmdcard '+m.state+'"><div class="ch"><span>$ '+esc(m.display)+'</span><span class="st">'+st+(m.state==='running'?'<span class="spin"></span>':'')+'</span></div>'
+        +'<div class="log">'+(m.log.length?m.log.map(l=>'<b>›</b> '+esc(l)).join('\n'):'')+'</div>'
+        +(m.state==='confirm'?'<div class="cf"><span>安全确认：重发同一命令 + 一次性 token（不是业务动作封装）</span><div class="spacer"></div><button class="btn sm pri" data-act="confirm" data-id="'+m.id+'">确认执行</button></div>':'')
+        +'</div>';
+    }
+    const who=m.type==='user'?'me':(m.cls==='skill'?'AIT':(m.cls==='result'?'AIT':'AI'));
+    return '<div class="msg '+(m.type==='user'?'me ':'')+(m.cls||'')+'"><div class="who">'+who+' · '+esc(m.ts||now())+'</div><div class="txt">'+esc(m.text)+'</div>'
+      +(m.suggestions?'<div class="sugs">'+m.suggestions.map(t=>'<button data-act="fill" data-text="'+esc(t)+'">填入输入框：'+esc(t.slice(0,22))+'…</button>').join('')+'</div>':'')+'</div>';
+  }).join(''):'<div class="msg sys"><div class="txt">还没有消息。右击主图 chunk 装配命令，或在输入框手输 /ait …；执行过程与结果都会显示在这里。</div></div>';
+  const el=q('#msgs'); el.scrollTop=el.scrollHeight;
+  q('#railRightCnt').textContent=S.unread||'';
+  q('#composerTip').textContent=busy()?'执行中…（按钮幂等，重复点击不发第二条）':'Enter 发送 · /ait 查看补全 · 对话不封装业务动作';
+  q('#input').disabled=busy(); q('#sendBtn').disabled=busy();
+  q('#sendBtn').innerHTML=busy()?'发送<span class="spin"></span>':'发送';
+  renderSlash();
+}
+function renderSlash(){
+  const v=q('#input').value.trimStart(), el=q('#slash');
+  if(!v.startsWith('/')||v.includes('"')||v.includes('\n')){ el.classList.remove('on'); el.innerHTML=''; return; }
+  const typed=v.replace(/\s+/g,' ');
+  const hits=CMDS.filter(c=>c.u.startsWith(typed)).slice(0,14);
+  el.innerHTML=hits.length?hits.map(c=>'<button data-act="slash" data-text="'+esc(c.u.split(' <')[0].split(' [')[0])+'">'+esc(c.u)+'<small>'+esc(c.d)+'</small></button>').join(''):'';
+  el.classList.toggle('on',hits.length>0);
+}
+function renderStatus(){
+  q('#status').innerHTML='<span>'+esc(S.version)+' · '+esc(S.phase)+'</span><span>'+esc(stageName(S.step))+' / '+esc(S.sub)+'</span>'
+    +'<span class="'+(S.running?'':'ok')+'">'+(S.running?'执行中 '+(S.pendingKey||''):'空闲')+'</span>'
+    +'<span>lastCmd: '+esc(S.lastCmd)+'</span><span class="spacer"></span><span>一条命令面 · 主图装配 / 对话手输 · skill ait-fsd-decompose</span>';
+}
+function render(){
+  q('#left').classList.toggle('mini',S.leftMini); q('#right').classList.toggle('mini',S.rightMini);
+  renderWorkflow(); renderGraph(); renderTree(); renderOpbar(); renderChat(); renderStatus();
+  if(S.modal==='form') updatePreview();
+}
+
+/* ---------------- 右键菜单 ---------------- */
+function closeMenu(){ q('#cmenu').classList.remove('on'); S.menuTarget=null; }
+function openMenu(e,id){
+  e.preventDefault();
+  if(busy()){ toast('正在执行中，请稍候'); return; }
+  S.selected=id; S.menuTarget=id; S.menuOpenAt=Date.now();
+  const items=menuFor(byId(id)||{id,layer:'prd',status:'committed',origin:'baseline'});
+  const el=q('#cmenu');
+  el.innerHTML='<div class="mh"><span class="id">'+esc(id)+'</span><span class="tag">chunk</span></div>'
+    +items.map((it,i)=>it.note?'<div class="minfo">'+esc(it.note)+'</div>'
+      :'<button class="mi" data-act="menu-item" data-i="'+i+'" data-id="'+esc(id)+'">'+esc(it.label)+'<small>'+esc(it.desc||'')+'</small></button>').join('')
+    +'<div class="mf">左击空白 / Esc / 滚动关闭 · 菜单矩阵来自服务端 WorkflowState.menu</div>';
+  el.classList.add('on');
+  const r=el.getBoundingClientRect();
+  let x=e.clientX, y=e.clientY;
+  if(x+r.width>innerWidth-8) x=innerWidth-r.width-8;
+  if(y+r.height>innerHeight-28) y=Math.max(8,e.clientY-r.height-6);
+  el.style.left=x+'px'; el.style.top=y+'px';
+  renderGraph();
+}
+
+/* ---------------- 事件绑定 ---------------- */
+document.addEventListener('click', ev=>{
+  const t=ev.target.closest('[data-act]');
+  if(!t){
+    closeMenu();
+    if(ev.target.id==='mask') closeModal();
+    return;
+  }
+  const a=t.dataset.act;
+  if(a==='menu-item'){
+    const id=t.dataset.id, items=menuFor(byId(id)), it=items[Number(t.dataset.i)];
+    closeMenu(); if(it&&it.act) runAct(it.act); return;
+  }
+  if(a!=='expand-left'&&a!=='collapse-left'&&a!=='expand-right'&&a!=='collapse-right') closeMenu();
+  switch(a){
+    case 'expand-left': S.leftMini=false; break;
+    case 'collapse-left': S.leftMini=true; break;
+    case 'expand-right': S.rightMini=false; S.unread=0; break;
+    case 'collapse-right': S.rightMini=true; S.autoOpenChat=false; break;
+    case 'wf-node': {
+      const i=Number(t.dataset.step);
+      if(i===S.step){ const acts=stageActions(); if(acts.length) runAct(acts[acts.length-1].act); }
+      else toast(i<S.step?'已完成阶段：只读':'后续阶段未解锁（G1 顺序门禁）');
+      break;
+    }
+    case 'op': { const acts=stageActions(), x=acts[Number(t.dataset.i)]; if(x) runAct(x.act); break; }
+    case 'filter-layer': {
+      const k=t.dataset.layer;
+      if(S.filter.has(k)&&S.filter.size>1) S.filter.delete(k); else S.filter.add(k);
+      break;
+    }
+    case 'focus-only': S.focusOnly=!S.focusOnly; break;
+    case 'select': S.selected=t.dataset.id; break;
+    case 'send': { const v=q('#input').value; q('#input').value=''; renderSlash(); void deliver(v); break; }
+    case 'new-chat': S.msgs=[]; S.unread=0; toast('已新建对话（会话管理，非命令封装）'); break;
+    case 'confirm': { const c=S.msgs.find(m=>m.type==='cmd'&&m.id===Number(t.dataset.id)); if(c) resolveConfirm(c); break; }
+    case 'fill': fillInput(t.dataset.text); closeModal(); ensureChat(); break;
+    case 'slash': fillInput(t.dataset.text+' '); break;
+    case 'help': openHelp(); break;
+    case 'reset': S=initState(); closeMenu(); closeModal(); toast('已重置演示'); break;
+    case 'close-modal': closeModal(); break;
+    case 'submit-form': submitForm(); break;
+  }
+  render();
+});
+document.addEventListener('contextmenu', ev=>{
+  const card=ev.target.closest('.card');
+  if(card) openMenu(ev,card.dataset.id);
+});
+document.addEventListener('mousedown', ev=>{ if(!ev.target.closest('#cmenu')&&!ev.target.closest('.card')) closeMenu(); });
+document.addEventListener('keydown', ev=>{
+  if(ev.key==='Escape'){ closeMenu(); closeModal(); }
+  if(ev.key==='Enter'&&!ev.shiftKey&&ev.target.id==='input'){ ev.preventDefault(); const v=q('#input').value; q('#input').value=''; renderSlash(); void deliver(v); }
+  if(ev.key==='Tab'&&ev.target.id==='input'&&q('#slash').classList.contains('on')){
+    const b=q('#slash button'); if(b){ ev.preventDefault(); fillInput(b.dataset.text+' '); }
+  }
+});
+q('#input').addEventListener('input', renderSlash);
+q('#canvasWrap').addEventListener('scroll', ()=>{ if(Date.now()-S.menuOpenAt>250) closeMenu(); });
+window.addEventListener('resize', closeMenu);
+document.addEventListener('input', ev=>{
+  const f=ev.target.dataset&&ev.target.dataset.field;
+  if(f&&S.form){ S.form.values[f]=ev.target.value; updatePreview(); }
+});
+
+render();
+</script>
+</body>
+</html>

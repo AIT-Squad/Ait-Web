@@ -1,0 +1,38 @@
+{
+  "name": "ait-web",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "AIT 工作流控制台 — browser UI + pure /api forwarder to ait-agent (AAP v1)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AIT-Squad/ait-web.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "bin": {
+    "ait-web": "bin/viewer.mjs"
+  },
+  "files": [
+    "bin",
+    "server",
+    "web/dist"
+  ],
+  "scripts": {
+    "start": "node bin/viewer.mjs",
+    "dev": "node ../ait-pi/pi/launcher.mjs start --dev",
+    "dev:web": "npm --prefix web run dev",
+    "install:all": "npm --prefix web install",
+    "build": "npm --prefix web run build",
+    "prepack": "npm run build",
+    "typecheck": "npm --prefix web run typecheck",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "node --test --test-concurrency=1 test/e2e/*.test.mjs",
+    "test:all": "node test/e2e/run.mjs --all"
+  },
+  "engines": {
+    "node": ">=22.19"
+  }
+}

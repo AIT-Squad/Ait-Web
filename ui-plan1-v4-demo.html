@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ait-web · plan1 第四版本原型（两场景 × 手动/自动）</title>
+<style>
+:root{
+  --root:#0a0a0a; --surface:#111; --panel:#141414; --elevated:#1a1a1a;
+  --accent:#d4a574; --accent-dim:#c9a96e; --bright:#e8c49a;
+  --text:#f5f0eb; --secondary:#a39787; --muted:#8a7d6f;
+  --b-sub:rgba(212,165,116,.12); --b-med:rgba(212,165,116,.28);
+  --prd:#d4a574; --fsd:#7ba4c9; --tdd:#6fb07a;
+  --ok:#5fbf87; --warn:#d4a030; --danger:#e05252; --pend:#9b6ec8;
+  --serif:'DM Serif Display',Georgia,serif;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;
+  --mono:'JetBrains Mono','SFMono-Regular',Consolas,monospace;
+  --r:6px; --rm:8px; --rl:12px; --t:150ms ease;
+  --left-w:264px; --right-w:348px; --rail-w:38px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--root);color:var(--text);font-size:13px;line-height:1.6;overflow:hidden;-webkit-font-smoothing:antialiased}
+::selection{background:rgba(212,165,116,.3)}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(212,165,116,.2);border-radius:4px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button,select,textarea,input{font-family:inherit}
+.app{display:flex;flex-direction:column;height:100vh}
+.topbar{display:flex;align-items:center;gap:10px;height:52px;flex:none;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--b-sub)}
+.brand{font-family:var(--serif);font-size:17px;color:var(--bright);letter-spacing:.4px;white-space:nowrap;line-height:1.1}
+.brand small{display:block;font-family:var(--sans);font-size:9.5px;color:var(--muted);line-height:1.3}
+.sep{width:1px;height:22px;background:var(--b-sub);flex:none}
+select.pick{background:var(--elevated);color:var(--text);border:1px solid var(--b-sub);border-radius:var(--r);padding:5px 8px;font-size:11.5px;cursor:pointer;max-width:250px}
+.badge{padding:3px 10px;border:1px solid var(--b-med);border-radius:20px;background:rgba(212,165,116,.08);font-size:11px;color:var(--bright);white-space:nowrap}
+.badge.ro{background:rgba(138,125,111,.1);border-color:var(--b-sub);color:var(--secondary)}
+.badge code{font-family:var(--mono);font-size:10px;color:var(--muted)}
+.spacer{flex:1}
+.btn{font-size:11.5px;color:var(--secondary);background:var(--elevated);border:1px solid var(--b-sub);border-radius:var(--r);padding:5px 10px;cursor:pointer;transition:all var(--t);white-space:nowrap}
+.btn:hover{color:var(--text);border-color:var(--b-med)}
+.btn.pri{background:rgba(212,165,116,.16);border-color:rgba(212,165,116,.5);color:var(--bright)}
+.btn.pri:hover{background:rgba(212,165,116,.26)}
+.btn:disabled{opacity:.38;cursor:not-allowed}
+.btn.sm{font-size:10.5px;padding:3px 8px}
+.btn.danger{color:var(--danger);border-color:rgba(224,82,82,.35)}
+/* 工作流：常驻主列顶部，与 chunk 树同一水平层级；侧栏展开时随主列压缩 */
+.wf{flex:none;min-width:0;overflow:hidden;background:var(--panel);border-bottom:1px solid var(--b-med)}
+.wf.hide{display:none}
+.wf-head{display:flex;align-items:center;gap:10px;padding:6px 10px 2px;flex-wrap:wrap}
+.wf-title{font-family:var(--serif);font-size:13px;color:var(--bright);white-space:nowrap}
+.wf-title span{font-family:var(--mono);font-size:9.5px;color:var(--muted);margin-left:8px}
+.wf-actions{display:flex;align-items:center;gap:10px;margin-left:auto;flex:none;flex-wrap:wrap}
+.progress{font-family:var(--mono);font-size:10px;color:var(--muted);white-space:nowrap}
+.mode{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--secondary);white-space:nowrap}
+.mode b{font-weight:600;color:var(--text);min-width:26px;display:inline-block}
+.sw{position:relative;width:34px;height:18px;border-radius:9px;background:var(--elevated);border:1px solid var(--b-med);cursor:pointer;transition:all var(--t);flex:none;padding:0}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--secondary);transition:all var(--t)}
+.sw.on{background:rgba(95,191,135,.22);border-color:rgba(95,191,135,.6)}
+.sw.on::after{left:18px;background:var(--ok)}
+.sw:disabled{opacity:.4;cursor:not-allowed}
+.steps{display:flex;gap:4px;overflow-x:auto;padding:4px 10px 8px}
+.tnode{flex:1;min-width:104px;max-width:170px;padding:5px 7px;border:1px solid var(--b-sub);border-radius:var(--rm);background:var(--elevated);cursor:pointer;transition:all var(--t);position:relative;text-align:left;color:inherit}
+.tnode:hover{border-color:var(--b-med)}
+.tnode .n{font-family:var(--mono);font-size:8.5px;color:var(--muted)}
+.tnode .l{font-size:11px;font-weight:600;color:var(--muted);margin-top:2px;white-space:nowrap}
+.tnode .en{font-family:var(--mono);font-size:8px;color:var(--muted);opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tnode.done{border-color:rgba(95,191,135,.32);background:rgba(95,191,135,.05)}
+.tnode.done .l{color:var(--secondary)}
+.tnode.done .n{color:var(--ok)}
+.tnode.now{border-color:var(--accent);background:rgba(212,165,116,.14)}
+.tnode.now .l{color:var(--bright)}
+.tnode.locked{opacity:.5}
+.tnode .go{position:absolute;right:5px;bottom:4px;font-size:8.5px;color:var(--bright);border:1px solid var(--b-med);border-radius:10px;padding:0 4px;background:rgba(212,165,116,.12)}
+.tnode.running::after{content:'执行中';position:absolute;top:4px;right:5px;font-size:8.5px;color:var(--warn)}
+/* 三列 */
+.body{flex:1;display:flex;min-height:0}
+.side,.dock{flex:none;display:flex;flex-direction:column;min-height:0;background:var(--surface);transition:width var(--t)}
+.side{width:var(--left-w);border-right:1px solid var(--b-sub)}
+.dock{width:var(--right-w);border-left:1px solid var(--b-sub)}
+.side.mini,.dock.mini{width:var(--rail-w)}
+.side-inner,.dock-inner{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
+.mini .side-inner,.mini .dock-inner{display:none}
+.rail{display:none;flex:1;align-items:center;gap:10px;padding:10px 0;cursor:pointer;writing-mode:vertical-rl;text-orientation:mixed;color:var(--secondary);font-size:11px;letter-spacing:1px;user-select:none;background:none;border:0}
+.mini .rail{display:flex}
+.rail:hover{color:var(--bright)}
+.rail .ic{writing-mode:horizontal-tb;font-family:var(--mono);font-size:11px;color:var(--accent);border:1px solid var(--b-med);border-radius:4px;padding:1px 3px}
+.rail .cnt{writing-mode:horizontal-tb;font-family:var(--mono);font-size:9px;color:var(--warn);background:rgba(212,160,48,.14);border-radius:8px;padding:0 4px}
+.stage{flex:1;position:relative;min-width:0;display:flex;flex-direction:column;background:radial-gradient(ellipse at 50% 18%,rgba(212,165,116,.05),transparent 65%),var(--root)}
+.stage-h{display:flex;align-items:center;gap:8px;flex:none;padding:5px 12px;border-bottom:1px solid var(--b-sub);background:var(--panel);flex-wrap:wrap}
+.stage-h .t{font-size:11px;color:var(--secondary)}
+.stage-h .t b{color:var(--bright);font-weight:500}
+.chip-t{font-size:10px;font-family:var(--mono);padding:2px 7px;border:1px solid var(--b-sub);border-radius:12px;background:var(--elevated);color:var(--muted);cursor:pointer;white-space:nowrap}
+.chip-t.on{color:var(--bright);border-color:var(--b-med);background:rgba(212,165,116,.12)}
+.opbar{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.opbar .hint{font-size:11px;color:var(--secondary)}
+.opbar .hint b{color:var(--bright);font-weight:500}
+.opbar .hint em{font-style:normal;color:var(--pend);font-weight:600}
+.legend{display:flex;align-items:center;gap:12px;flex-basis:100%;flex-wrap:wrap;padding:3px 0 2px;font-size:10px;color:var(--muted)}
+.legend .lg{display:flex;align-items:center;gap:5px}
+.ldot{width:9px;height:9px;border-radius:2px;flex:none;border:1px solid var(--b-med);background:var(--elevated)}
+.ldot.new{background:rgba(212,165,116,.3);border-color:var(--accent)}
+.ldot.changed{background:rgba(224,160,48,.3);border-color:#e0a030}
+.ldot.pending{background:rgba(155,110,200,.4);border-color:var(--pend);border-style:dashed}
+.ldot.draft{background:rgba(212,160,48,.25);border-color:var(--warn)}
+.ldot.done{background:rgba(95,191,135,.25);border-color:var(--ok)}
+.ldot.base{opacity:.45}
+.canvas-wrap{flex:1;overflow:auto;position:relative}
+.canvas{position:relative;width:960px;height:520px}
+.canvas svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.edge{fill:none;stroke-width:1.5;opacity:.6}
+.edge.derives{stroke:var(--prd)}.edge.details{stroke:var(--tdd)}.edge.depends_on{stroke:#8b6fb0}.edge.decomposes{stroke:var(--fsd);stroke-dasharray:4 3}
+.edge.dim{opacity:.08}
+/* chunk 卡片 */
+.card{position:absolute;width:254px;background:var(--elevated);border:1px solid var(--b-med);border-left:3px solid var(--prd);border-radius:var(--rm);box-shadow:0 6px 20px rgba(0,0,0,.4);cursor:pointer;transition:box-shadow var(--t),opacity var(--t)}
+.card.fsd{border-left-color:var(--fsd)}.card.tdd{border-left-color:var(--tdd)}
+.card.sel{box-shadow:0 0 0 1px var(--accent),0 6px 22px rgba(0,0,0,.5)}
+.card.new{box-shadow:0 0 0 1px rgba(212,165,116,.4),0 6px 20px rgba(0,0,0,.4)}
+.card.changed{box-shadow:0 0 0 1px rgba(224,160,48,.55),0 6px 20px rgba(0,0,0,.4)}
+.card.pending{border-style:dashed;border-color:rgba(155,110,200,.8);background:linear-gradient(135deg,rgba(155,110,200,.2),var(--elevated) 62%)}
+.card.base{opacity:.55}
+.card.dim{opacity:.14}
+.card .ch{display:flex;align-items:center;gap:6px;padding:5px 9px;border-bottom:1px solid var(--b-sub);height:27px}
+.card .ch .nm{font-family:var(--mono);font-size:9.5px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.card .ch .tags{display:flex;gap:3px;flex:none}
+.card .cb{padding:3px 9px;font-size:11px;color:var(--secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:23px}
+.card .cf{display:flex;align-items:center;gap:6px;padding:3px 9px;border-top:1px solid var(--b-sub);font-family:var(--mono);font-size:9px;color:var(--muted);height:20px;white-space:nowrap;overflow:hidden}
+.card .cf .rel{overflow:hidden;text-overflow:ellipsis}
+.card .cf .gen{margin-left:auto;color:var(--ok)}
+.tag{font-family:var(--mono);font-size:8.5px;padding:0 5px;border-radius:8px;border:1px solid var(--b-sub);color:var(--muted);white-space:nowrap;line-height:14px;display:inline-block}
+.tag.new{color:var(--bright);border-color:rgba(212,165,116,.5);background:rgba(212,165,116,.12)}
+.tag.changed{color:#f0b860;border-color:rgba(224,160,48,.55);background:rgba(224,160,48,.12)}
+.tag.pending{color:#d4b3ee;border-color:rgba(155,110,200,.65);background:rgba(155,110,200,.18)}
+.tag.draft{color:var(--warn);border-color:rgba(212,160,48,.45);background:rgba(212,160,48,.1)}
+.tag.done{color:var(--ok);border-color:rgba(95,191,135,.45);background:rgba(95,191,135,.1)}
+.tag.split{color:var(--fsd);border-color:rgba(123,164,201,.45);background:rgba(123,164,201,.1)}
+.empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:20px}
+.empty .ic{font-family:var(--serif);font-size:38px;color:rgba(212,165,116,.35)}
+.empty .big{font-size:15px;color:var(--bright)}
+.empty .sm{font-size:11.5px;color:var(--muted);max-width:470px;line-height:1.9}
+.empty .sm code{font-family:var(--mono);font-size:10.5px;color:var(--bright)}
+.empty .btn{margin-top:8px;padding:7px 16px;font-size:12px}
+/* 左侧目录树 */
+.side-h{display:flex;align-items:center;gap:6px;padding:9px 12px 5px;font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.5px}
+.side-h .x{margin-left:auto}
+.tree{flex:1;overflow-y:auto;padding:4px 8px 16px}
+.grp{margin-bottom:6px}
+.grp-h{display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:var(--r);font-size:11.5px;color:var(--secondary);font-weight:600;cursor:pointer}
+.grp-h:hover{background:rgba(212,165,116,.07)}
+.grp-h .cnt{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--muted);font-weight:400}
+.grp-h .cnt em{font-style:normal;color:var(--pend)}
+.dot{width:7px;height:7px;border-radius:2px;flex:none}
+.dot.prd{background:var(--prd)}.dot.fsd{background:var(--fsd)}.dot.tdd{background:var(--tdd)}
+.crow{display:flex;align-items:center;gap:6px;padding:4px 6px 4px 20px;border-radius:var(--r);cursor:pointer;font-size:11px;color:var(--secondary)}
+.crow:hover{background:rgba(212,165,116,.08)}
+.crow.sel{background:rgba(212,165,116,.18);color:var(--text)}
+.crow .cid{font-family:var(--mono);font-size:9.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.srow{padding:2px 6px 2px 36px;font-family:var(--mono);font-size:9px;color:var(--muted)}
+/* 对话 */
+.chat-h{display:flex;align-items:center;gap:7px;height:36px;flex:none;padding:0 10px;border-bottom:1px solid var(--b-sub)}
+.chat-h .t{font-size:11.5px;color:var(--secondary)}
+.msgs{flex:1;min-height:0;overflow-y:auto;padding:11px}
+.msg{margin-bottom:11px;font-size:11.5px;line-height:1.75}
+.msg .who{font-family:var(--mono);font-size:9px;color:var(--muted);margin-bottom:3px}
+.msg .txt{white-space:pre-wrap;color:var(--secondary);word-break:break-word}
+.msg.me .txt{color:var(--text);background:rgba(212,165,116,.07);border-left:2px solid var(--accent);padding:6px 9px;border-radius:0 var(--r) var(--r) 0}
+.msg.sys .txt{color:var(--muted);font-style:italic}
+.result{border-left:2px solid var(--ok);background:rgba(95,191,135,.05);padding:6px 9px;border-radius:0 var(--r) var(--r) 0}
+.result.auto{border-left-color:var(--fsd);background:rgba(123,164,201,.07)}
+.composer{flex:none;display:flex;flex-direction:column;border-top:1px solid var(--b-sub);background:var(--panel);min-height:104px}
+.composer textarea{flex:1;min-height:56px;resize:none;background:transparent;border:0;outline:0;color:var(--text);font-size:11.5px;padding:8px 10px;line-height:1.6}
+.composer textarea:disabled{opacity:.5}
+.composer .cfoot{display:flex;align-items:center;gap:8px;padding:5px 10px 8px}
+.composer .cfoot .tip{font-size:9.5px;color:var(--muted)}
+/* 右键菜单 */
+.cmenu{position:fixed;z-index:70;min-width:240px;max-width:300px;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--rm);box-shadow:0 12px 34px rgba(0,0,0,.65);padding:4px;display:none}
+.cmenu.on{display:block}
+.cmenu .mh{padding:6px 9px 5px;border-bottom:1px solid var(--b-sub);display:flex;gap:6px;align-items:center}
+.cmenu .mh .id{font-family:var(--mono);font-size:10px;color:var(--bright);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.cmenu .mi{display:block;width:100%;text-align:left;background:none;border:0;color:var(--text);font-size:11.5px;padding:6px 9px;border-radius:var(--r);cursor:pointer;line-height:1.5}
+.cmenu .mi:hover{background:rgba(212,165,116,.14)}
+.cmenu .mi:disabled{color:var(--muted);cursor:not-allowed;background:none}
+.cmenu .mi small{display:block;color:var(--muted);font-size:9.5px}
+.cmenu .minfo{padding:6px 9px;font-size:10.5px;color:var(--muted);line-height:1.6}
+.cmenu .mf{padding:5px 9px 3px;font-size:9.5px;color:var(--muted);border-top:1px solid var(--b-sub)}
+/* 状态栏 / 弹层 / toast */
+.statusbar{display:flex;align-items:center;gap:12px;height:24px;flex:none;padding:0 12px;background:var(--surface);border-top:1px solid var(--b-sub);font-family:var(--mono);font-size:9.5px;color:var(--muted);overflow:hidden;white-space:nowrap}
+.statusbar .auto{color:var(--ok)}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.mask.on{display:flex}
+.modal{width:min(760px,100%);max-height:86vh;overflow:auto;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--rl);box-shadow:0 20px 60px rgba(0,0,0,.7);padding:16px 18px}
+.modal h2{font-family:var(--serif);font-size:18px;color:var(--bright);font-weight:400;margin-bottom:3px}
+.modal .sub{font-size:11px;color:var(--muted);margin-bottom:14px;line-height:1.9}
+.modal .sub code{font-family:var(--mono);font-size:10.5px;color:var(--bright)}
+.modal .foot{display:flex;align-items:center;gap:8px;margin-top:14px}
+.form-tb{width:100%;border-collapse:collapse;margin-top:6px}
+.form-tb th,.form-tb td{border-bottom:1px solid var(--b-sub);padding:8px;text-align:left;font-size:11px}
+.form-tb th{width:110px;color:var(--muted);font-family:var(--mono);font-size:10px;font-weight:400}
+.form-tb td{color:var(--secondary)}
+.form-tb td.ro{font-family:var(--mono);font-size:10.5px;color:var(--muted)}
+.form-tb em{color:var(--danger);font-style:normal}
+.form-tb input{width:100%;background:var(--surface);border:1px solid var(--b-sub);border-radius:var(--r);color:var(--text);font-size:11.5px;padding:5px 8px;outline:0;font-family:var(--mono)}
+.form-tb input:focus{border-color:var(--b-med)}
+.form-err{font-size:10.5px;color:var(--danger);min-height:16px;margin-top:6px}
+.plan-tb{width:100%;border-collapse:collapse;font-size:11px}
+.plan-tb th,.plan-tb td{border-bottom:1px solid var(--b-sub);padding:7px 8px;text-align:left;vertical-align:top}
+.plan-tb th{font-family:var(--mono);font-size:9.5px;color:var(--muted);font-weight:400;white-space:nowrap}
+.plan-tb td{color:var(--secondary);line-height:1.7}
+.plan-tb td b{color:var(--bright);font-weight:600}
+.toast{position:fixed;bottom:36px;left:50%;transform:translateX(-50%);z-index:80;background:var(--elevated);border:1px solid var(--b-med);border-radius:var(--r);padding:7px 14px;font-size:11.5px;color:var(--bright);box-shadow:0 8px 24px rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity var(--t);max-width:70vw;text-align:center}
+.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">ait-web<small>plan1 第四版本 · 静态模拟数据</small></div>
+    <div class="sep"></div>
+    <select class="pick" id="scenario" title="切换演示场景">
+      <option value="1">场景 1 · 空白项目 init → 迭代完成</option>
+      <option value="2">场景 2 · 已有 baseline → 新迭代</option>
+    </select>
+    <div id="verBadge"></div>
+    <div id="phaseBadge"></div>
+    <div class="spacer"></div>
+    <button class="btn sm" id="revertBtn" data-act="revert">回退上一步</button>
+    <button class="btn sm" data-act="help">说明</button>
+    <button class="btn pri" id="initBtn" data-act="init">Init 初始化</button>
+  </header>
+
+  <div class="body">
+    <aside class="side mini" id="left">
+      <button class="rail" data-act="expand-left"><span class="ic">»</span><span>Chunk 树 · 需求 / 方案 / 实现</span><span class="cnt" id="railLeftCnt"></span></button>
+      <div class="side-inner">
+        <div class="side-h">CHUNKS <span class="x"><button class="btn sm" data-act="collapse-left">最小化 «</button></span></div>
+        <div class="tree" id="tree"></div>
+      </div>
+    </aside>
+
+    <main class="stage">
+      <section class="wf hide" id="wf">
+        <div class="wf-head">
+          <div class="wf-title">工作流<span id="wfNow"></span></div>
+          <div class="wf-actions">
+            <span class="progress" id="progress"></span>
+            <span class="mode"><span>模式</span><b id="modeName">手动</b>
+              <button class="sw" id="autoSw" data-act="toggle-auto" title="PRD 锁定后可开启：从当前阶段起自动执行到版本合并，中间不再询问"></button>
+              <span>自动执行</span>
+            </span>
+          </div>
+        </div>
+        <div class="steps" id="steps"></div>
+      </section>
+      <div class="stage-h">
+        <span class="t">总览关系图 · <b id="graphCount"></b></span>
+        <span id="filters" style="display:flex;gap:5px;flex-wrap:wrap"></span>
+        <div class="opbar" id="opbar"></div>
+        <div class="legend" id="legend"></div>
+      </div>
+      <div class="canvas-wrap" id="canvasWrap"><div class="canvas" id="canvas"></div></div>
+    </main>
+
+    <aside class="dock mini" id="right">
+      <button class="rail" data-act="expand-right"><span class="ic">«</span><span>对话 · 需求输入 / 执行记录</span><span class="cnt" id="railRightCnt"></span></button>
+      <div class="dock-inner">
+        <div class="chat-h"><span class="t">对话</span><div class="spacer"></div>
+          <button class="btn sm" data-act="new-chat">新建对话</button>
+          <button class="btn sm" data-act="collapse-right">最小化 »</button>
+        </div>
+        <div class="msgs" id="msgs"></div>
+        <div class="composer">
+          <textarea id="input" placeholder="描述本次迭代的需求…"></textarea>
+          <div class="cfoot"><span class="tip" id="composerTip"></span><div class="spacer"></div>
+            <button class="btn sm pri" data-act="send" id="sendBtn">发送</button></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="statusbar" id="status"></footer>
+</div>
+
+<div class="cmenu" id="cmenu" role="menu"></div>
+<div class="mask" id="mask"><div class="modal" id="modal"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   plan1 第四版本交互原型：单文件、零依赖、纯前端模拟。
+   两个场景：① 空白项目 init → 迭代完成；② 已有 baseline → 新迭代。
+   两种模式：手动（逐步点击 + 右击 chunk）/ 自动（PRD 锁定后连续执行）。
+   命令名对齐 ait-core/src/cli/dispatcher.ts；本页不落盘、不发请求。
+   ============================================================ */
+const STEPS = [
+  {t:'版本创建', phase:'empty',           cmd:'ait version create <v>'},
+  {t:'需求规划中', phase:'prd-creating',    cmd:'ait prd create [PRD]-xxx --content-file <md>'},
+  {t:'需求锁定', phase:'prd-confirm',     cmd:'ait prd confirm'},
+  {t:'方案设计中', phase:'fsd-creating',    cmd:'ait fsd create [FSD]-xxx --parent [PRD]-xxx'},
+  {t:'方案锁定', phase:'fsd-confirm',     cmd:'ait fsd confirm'},
+  {t:'实现规划中', phase:'tdd-creating',    cmd:'ait tdd create [TDD]-xxx.ts --parent [FSD]-xxx'},
+  {t:'实现锁定', phase:'tdd-confirm',     cmd:'ait tdd confirm'},
+  {t:'代码生成中', phase:'codegen',         cmd:'ait codegen prepare [TDD]-xxx.ts --version <v>'},
+  {t:'版本锁定', phase:'version-confirm', cmd:'ait version confirm <v>'},
+  {t:'版本合并', phase:'merged',          cmd:'ait version merge <v>'},
+];
+const LAYERS = [{k:'prd', name:'需求目录'}, {k:'fsd', name:'方案目录'}, {k:'tdd', name:'实现目录'}];
+const X = {prd:36, fsd:336, tdd:636};
+const CARD_W = 254, ROW_H = 92;
+const ST = {draft:'草稿', committed:'已锁定', pending:'未处理', done:'已完成', split:'已拆分'};
+const OG = {new:'新增', changed:'变更'};
+const DECOMPOSE_SET = ['[FSD]-auth-service', '[FSD]-audit-pipeline'];   // 自动模式下走 Decompose 的 chunk
+
+/* ---------------- mock 数据 ---------------- */
+const SC1_PRD = [
+  ['[PRD]-user-login','用户登录'], ['[PRD]-session-mgmt','会话管理'], ['[PRD]-audit-log','操作审计'],
+  ['[PRD]-notify','消息通知'], ['[PRD]-permissions','权限模型'],
+];
+const SC1_FSD = [
+  ['[FSD]-auth-service','认证服务设计','[PRD]-user-login'],
+  ['[FSD]-session-store','会话存储设计','[PRD]-session-mgmt'],
+  ['[FSD]-audit-pipeline','审计流水设计','[PRD]-audit-log'],
+  ['[FSD]-notify-center','通知中心设计','[PRD]-notify'],
+  ['[FSD]-rbac','角色权限设计','[PRD]-permissions'],
+];
+const BASE = {
+  prd:[['[PRD]-user-login','用户登录'],['[PRD]-audit-log','操作审计'],['[PRD]-report-export','报表导出']],
+  fsd:[['[FSD]-auth-service','认证服务设计','[PRD]-user-login'],['[FSD]-audit-pipeline','审计流水设计','[PRD]-audit-log'],['[FSD]-export-service','导出服务设计','[PRD]-report-export']],
+  tdd:[['[TDD]-auth-service.ts','认证服务实现蓝图','[FSD]-auth-service'],['[TDD]-audit-pipeline.ts','审计流水实现蓝图','[FSD]-audit-pipeline'],['[TDD]-export-service.ts','导出服务实现蓝图','[FSD]-export-service']],
+};
+const ITER_PRD = {changed:['[PRD]-user-login','[PRD]-audit-log'], added:[['[PRD]-login-lock','登录失败锁定'],['[PRD]-audit-search','审计检索']]};
+const ITER_FSD = {changed:['[FSD]-auth-service','[FSD]-audit-pipeline'], added:[
+  ['[FSD]-lock-policy','锁定策略设计','[PRD]-login-lock'],
+  ['[FSD]-audit-search','审计检索设计','[PRD]-audit-search'],
+  ['[FSD]-audit-index','审计索引设计','[PRD]-audit-search'],
+]};
+
+/* 场景：scenario 1/2；step = 当前阶段下标（STEPS 长度 = 已合并）；
+   sub = 阶段内子状态（idle / draft / locked）；mode = manual / auto。
+   chunk.status：draft 草稿 → committed 已锁定；FSD 另有 pending 未处理 → done / split。
+   chunk.origin：baseline 本版本未涉及 / new 新增 / changed 变更。 */
+const S = {
+  scenario:1, initialized:false, version:null, versionName:null, baselineVersion:null,
+  step:0, sub:'idle', running:false, mode:'manual',
+  leftMini:true, rightMini:true, autoOpenChat:true,
+  chunks:[], edges:[], filter:new Set(['prd','fsd','tdd']), focusOnly:false,
+  selected:null, msgs:[], unread:0, lastCmd:'—', revision:0,
+  history:[], enter:null,
+};
+
+/* ---------------- 通用辅助 ---------------- */
+const q = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const now = () => new Date().toLocaleTimeString('zh-CN', {hour12:false});
+const byId = id => S.chunks.find(c => c.id === id);
+const fill = t => String(t).replace(/<v>/g, S.version || '<v>');
+const merged = () => S.step >= STEPS.length;
+const hasBaseline = () => !!S.baselineVersion;
+const involved = c => c.origin !== 'baseline';
+const busy = () => S.running || S.mode === 'auto';
+const stageName = i => i >= STEPS.length ? '版本已合并' : STEPS[i].t;
+const stepIndex = t => STEPS.findIndex(s => s.t === t);
+const prdDrafts = () => S.chunks.filter(c => c.layer === 'prd' && c.status === 'draft');
+const fsdDrafts = () => S.chunks.filter(c => c.layer === 'fsd' && c.status === 'draft');
+const tddDrafts = () => S.chunks.filter(c => c.layer === 'tdd' && c.status === 'draft');
+const involvedFsd = () => S.chunks.filter(c => c.layer === 'fsd' && involved(c));
+const tddDraftOf = c => { const e = S.edges.find(x => x.from === c.id && x.type === 'details'); const t = e && byId(e.to); return t && t.status === 'draft' ? t : null; };
+// 实现规划中：已设计定稿（done）且本版本涉及的 FSD，还没有本版本的 TDD 草稿 → 待设计 TDD
+const needsTdd = c => c.layer === 'fsd' && c.status === 'done' && involved(c) && !tddDraftOf(c);
+const missingTdd = () => S.chunks.filter(needsTdd);
+const pendingFsd = () => involvedFsd().filter(c => c.status === 'pending');
+const tddTargets = () => S.chunks.filter(c => c.layer === 'tdd' && involved(c)).map(c => c.target).join(' · ');
+
+function toast(t){
+  const el = q('#toast'); el.textContent = t; el.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), 2400);
+}
+function addChunk(id, layer, title, status, origin, extra){
+  const c = Object.assign({id, layer, title, status, origin, target:null, generated:false}, extra || {});
+  S.chunks.push(c); return c;
+}
+// 已存在的 chunk 标为「变更」，不存在则新增；内容直接写入工作区
+function upsert(id, layer, title, status){
+  const c = byId(id);
+  if (c){ if (c.origin === 'baseline') c.origin = 'changed'; c.status = status; return c; }
+  return addChunk(id, layer, title, status, 'new');
+}
+function link(from, to, type){
+  if (!S.edges.some(e => e.from === from && e.to === to && e.type === type)) S.edges.push({from, to, type});
+}
+// 回退本版本在某几层产生的产物：新增的删除，变更的恢复为基线
+function strip(chunks, edges, layers){
+  const cs = [], ids = new Set();
+  chunks.forEach(c => {
+    if (layers.includes(c.layer) && involved(c)){
+      if (c.origin === 'new') return;                       // 新增：直接删除
+      c = Object.assign({}, c, {origin:'baseline', status:'committed'});   // 变更：恢复为基线
+    } else c = Object.assign({}, c);
+    cs.push(c); ids.add(c.id);
+  });
+  return {chunks:cs, edges:edges.filter(e => ids.has(e.from) && ids.has(e.to)).map(e => Object.assign({}, e))};
+}
+function resetArtifacts(layers){
+  const r = strip(S.chunks, S.edges, layers);
+  S.chunks = r.chunks; S.edges = r.edges;
+  if (S.selected && !byId(S.selected)) S.selected = null;
+}
+
+/* ---------------- 对话 ---------------- */
+function addMsg(who, txt, kind){
+  S.msgs.push({who, txt, kind, time:now()});
+  if (who !== 'me' && S.rightMini) S.unread++;
+  if (S.autoOpenChat && S.rightMini){ S.rightMini = false; S.unread = 0; }
+}
+const list = cs => cs.map(c => '  ' + c.id + '  ' + c.title + '  [' + (OG[c.origin] || '基线') + (c.status === 'committed' ? '' : ' · ' + ST[c.status]) + ']').join('\n');
+const head = (title, cmd) => '✓ ' + title + '完成（模拟回执）\n  ' + cmd + '\n';
+function sendCmd(text){
+  addMsg('me', text);
+  if (S.step === 1 && S.sub === 'idle') return run(() => genPrdNow());
+  if (S.step === 3 && S.sub === 'idle') return run(() => genFsdNow());
+  addMsg('assistant', '已记录（模拟）。本原型只在「需求规划中」和「方案设计中」的初始状态接收输入；其余阶段请使用阶段按钮或右击 chunk。', 'sys');
+  render();
+}
+
+/* ---------------- 执行框架 ---------------- */
+function run(fn, ms){
+  S.running = true; render();
+  setTimeout(() => {
+    try { fn(); } finally { S.running = false; render(); }
+  }, ms || 520);
+}
+function manual(){
+  if (S.running) toast('正在执行中，请稍候');
+  else if (S.mode === 'auto') toast('自动执行中：关闭「自动执行」开关后可手动操作');
+  else if (merged()) toast('版本已合并（仅预览），写操作已禁用');
+  return !busy() && !merged();
+}
+function snap(){ return clone({step:S.step, sub:S.sub, version:S.version, versionName:S.versionName, chunks:S.chunks, edges:S.edges}); }
+// 阶段推进（对应一条 ait 命令）：先存快照，供「回退上一步」恢复
+function advance(cmd, fn){
+  S.history.push(snap());
+  S.autoOpenChat = true;
+  fn();
+  S.lastCmd = fill(cmd);
+  S.revision++;
+}
+// 进入阶段：记录「丢弃」要回到的状态（to = [阶段, 子状态]；data = 本阶段写入前的 chunk 数据）
+function enterStage(step, sub){
+  S.step = step; S.sub = sub;
+  if (step === 5) S.enter = {to:[5, 'idle'], data:null};
+  else if (step === 1 || (step === 3 && sub !== 'locked')) S.enter = {to:[step, 'idle'], data:strip(S.chunks, S.edges, ['prd','fsd','tdd'])};
+  else S.enter = null;
+}
+
+/* ---------------- 场景 / init / 版本创建 ---------------- */
+function loadScenario(n){
+  clearTimeout(autoTimer);
+  Object.assign(S, {
+    scenario:n, initialized:n === 2, version:null, versionName:null, baselineVersion:null,
+    step:0, sub:'idle', running:false, mode:'manual', leftMini:true, rightMini:true, autoOpenChat:true,
+    chunks:[], edges:[], filter:new Set(['prd','fsd','tdd']), focusOnly:false,
+    selected:null, msgs:[], unread:0, lastCmd:'—', revision:0, history:[], enter:null,
+  });
+  if (n === 2){
+    S.baselineVersion = 'v1.0'; S.revision = 1;
+    S.autoOpenChat = false;   // 进入时双侧最小化，新消息只在右侧 rail 上计数
+    BASE.prd.forEach(([id, t]) => addChunk(id, 'prd', t, 'committed', 'baseline'));
+    BASE.fsd.forEach(([id, t, p]) => { addChunk(id, 'fsd', t, 'committed', 'baseline'); link(p, id, 'derives'); });
+    BASE.tdd.forEach(([id, t, p]) => { addChunk(id, 'tdd', t, 'committed', 'baseline'); link(p, id, 'details'); });
+    addMsg('assistant',
+      '场景 2：项目已有 baseline v1.0（3 需求 / 3 方案 / 3 实现 chunk，全部已锁定）。\n' +
+      '主图显示全部 chunk；创建新版本后，本次迭代涉及变更的 chunk 会用单独颜色标识。\n' +
+      '下一步：点击工作流 STEP 1「版本创建」，在弹表中指定新版本号。', 'result');
+  }
+  q('#input').value = '';
+  render();
+  toast(n === 1 ? '场景 1：空白项目，点击 Init 初始化' : '场景 2：已有 baseline v1.0，点击 STEP 1 创建新版本');
+}
+function doInit(){
+  if (S.initialized) return toast('项目已初始化');
+  S.initialized = true; S.revision = 1;
+  S.lastCmd = 'ait init --name demo_project';
+  S.autoOpenChat = false;
+  addMsg('me', '/ait init --name demo_project');
+  addMsg('assistant',
+    '初始化完成（模拟回执）\n' +
+    '  project-docs/            → 规格仓（需求 / 方案 / 实现三层目录）\n' +
+    '  project-docs/.meta/      → versions / specgraph 索引\n' +
+    '{ "ok": true, "cmd": "init", "name": "demo_project", "revision": 1 }\n\n' +
+    'init 只创建目录，不创建版本。下一步：点击工作流 STEP 1「版本创建」，在弹表中指定版本号。', 'result');
+  render();
+}
+function openVersionForm(){
+  const def = hasBaseline() ? 'v1.1' : 'v0.1';
+  q('#modal').innerHTML =
+    '<h2>创建版本</h2>' +
+    '<div class="sub">版本由你指定版本号后创建，提交后执行 <code>ait version create &lt;v&gt;</code>。' +
+    (hasBaseline() ? '已有 baseline：新版本会显示全部 chunk，并把本次迭代涉及的 chunk 单独标识。' : '这是项目的第一个版本，尚无 baseline。') + '</div>' +
+    '<table class="form-tb"><tbody>' +
+      '<tr><th>版本号 <em>*</em></th><td><input id="verId" value="' + def + '" autocomplete="off"></td></tr>' +
+      '<tr><th>版本名称</th><td><input id="verName" placeholder="例如：登录安全与审计检索" autocomplete="off"></td></tr>' +
+      '<tr><th>基线</th><td class="ro">' + (hasBaseline() ? S.baselineVersion + ' · 已合并（只读）' : '无 · 首个版本（只读）') + '</td></tr>' +
+      '<tr><th>将执行命令</th><td class="ro" id="verCmd">ait version create ' + def + '</td></tr>' +
+    '</tbody></table>' +
+    '<div class="form-err" id="verErr"></div>' +
+    '<div class="foot"><span style="font-size:10px;color:var(--muted)">格式：v + 数字，如 v0.1 / v1.1</span><div class="spacer"></div>' +
+    '<button class="btn sm" data-act="close-modal">取消</button>' +
+    '<button class="btn sm pri" data-act="submit-version">创建版本并进入需求规划</button></div>';
+  q('#mask').classList.add('on');
+  q('#verId').addEventListener('input', () => { q('#verCmd').textContent = 'ait version create ' + (q('#verId').value.trim() || '<v>'); });
+  q('#verId').focus();
+}
+function submitVersionForm(){
+  const v = q('#verId').value.trim();
+  if (!/^v\d+(\.\d+){0,2}$/.test(v)){
+    q('#verErr').textContent = '版本号格式不正确：需以 v 开头，后跟数字（如 v0.1）';
+    q('#verId').focus(); return;
+  }
+  if (v === S.baselineVersion){ q('#verErr').textContent = '该版本已存在，请换一个版本号'; q('#verId').focus(); return; }
+  const name = q('#verName').value.trim() || v;
+  closeModal();
+  addMsg('me', '创建版本：' + v + (name !== v ? '（' + name + '）' : ''));
+  advance('ait version create <v>', () => {
+    S.version = v; S.versionName = name;
+    enterStage(stepIndex('需求规划中'), 'idle');
+    addMsg('assistant',
+      head('版本创建', 'phase 流转: — → empty  ·  version: ' + v) + '\n下一步「需求规划中」：在对话框输入需求，AI 生成需求 chunk 草稿。', 'result');
+  });
+  render();
+}
+
+/* ---------------- 需求规划 / 需求锁定 ---------------- */
+function genPrdNow(){
+  if (hasBaseline()){
+    ITER_PRD.changed.forEach(id => { const c = byId(id); if (c){ c.origin = 'changed'; c.status = 'draft'; } });
+    ITER_PRD.added.forEach(([id, t]) => upsert(id, 'prd', t, 'draft'));
+  } else {
+    SC1_PRD.forEach(([id, t]) => addChunk(id, 'prd', t, 'draft', 'new'));
+  }
+  S.sub = 'draft';
+  const cs = prdDrafts();
+  addMsg('assistant',
+    '需求规划完成（模拟）：chunk 已直接写入工作区，尚未锁定\n' + list(cs) + '\n\n' +
+    '  落盘: ait prd create [PRD]-xxx --content-file <md>   （working）\n' +
+    (hasBaseline() ? '  本次迭代涉及 ' + cs.length + ' 个需求 chunk：基线已有的标为「变更」，新出现的标为「新增」。\n' : '') +
+    '请选择：「确认锁定」→ 直接完成需求锁定阶段；「丢弃」→ 回退本次写入，回到需求规划中。', 'result');
+}
+const genPrd = () => manual() && run(genPrdNow);
+function lockPrd(){
+  if (!manual()) return;
+  advance('ait prd confirm', () => {
+    prdDrafts().forEach(c => { c.status = 'committed'; });
+    enterStage(stepIndex('方案设计中'), 'idle');
+    addMsg('assistant',
+      head('需求锁定', 'ait prd confirm  ·  phase: prd-creating → prd-confirm') +
+      '\n「需求规划中」「需求锁定」已完成，当前进入「方案设计中」。\n' +
+      (S.mode === 'manual'
+        ? '手动模式：点击「设计 FSD」对整个 PRD 文件进行设计；或打开「自动执行」开关，由 AI 走完全部后续阶段。'
+        : '自动模式：将继续自动执行方案设计及后续全部阶段。'), 'result');
+  });
+  render();
+}
+// 丢弃：回退本阶段写入，回到阶段初始状态
+function discard(){
+  if (!manual() || !S.enter) return;
+  const to = S.enter.to;
+  if (to[0] === 5){
+    // 实现规划中丢弃：删除本版本的 TDD 草稿，FSD 回到「待设计 TDD」
+    resetArtifacts(['tdd']);
+    enterStage(5, 'idle');
+    addMsg('assistant', '已丢弃 TDD 草稿：草稿已删除，对应 FSD 回到「待设计 TDD」，仍在「实现规划中」。', 'sys');
+  } else {
+    const d = S.enter.data;
+    S.chunks = clone(d.chunks); S.edges = clone(d.edges);
+    enterStage(to[0], to[1]);
+    addMsg('assistant', '已丢弃：本阶段写入的 chunk 已回退删除，回到「' + stageName(to[0]) + '」。', 'sys');
+  }
+  S.revision++; render();
+}
+
+/* ---------------- 方案设计 ---------------- */
+function genFsdNow(){
+  if (hasBaseline()){
+    ITER_FSD.changed.forEach(id => { const c = byId(id); if (c){ c.origin = 'changed'; c.status = 'draft'; } });
+    ITER_FSD.added.forEach(([id, t, p]) => { upsert(id, 'fsd', t, 'draft'); link(p, id, 'derives'); });
+  } else {
+    SC1_FSD.forEach(([id, t, p]) => { upsert(id, 'fsd', t, 'draft'); link(p, id, 'derives'); });
+    link('[PRD]-audit-log', '[FSD]-auth-service', 'depends_on');
+  }
+  S.sub = 'draft';
+  const cs = fsdDrafts();
+  addMsg('assistant',
+    '方案设计完成（模拟）：以整个 PRD 文件为输入，FSD chunk 已直接写入工作区，尚未锁定\n' + list(cs) + '\n\n' +
+    '  落盘: ait fsd create [FSD]-xxx --parent [PRD]-xxx\n' +
+    '请选择：「确认锁定」→ 接受本次设计（仍停留在方案设计中）；「丢弃」→ 回退本次设计。', 'result');
+}
+const genFsd = () => manual() && run(genFsdNow);
+// 接受 FSD 设计：只是阶段内的草稿确认，不是 ait fsd confirm（方案锁定在「继续往下走」时执行）
+function lockFsd(){
+  if (!manual()) return;
+  run(() => {
+    fsdDrafts().forEach(c => { c.status = 'pending'; });
+    S.sub = 'locked'; S.revision++;
+    addMsg('assistant',
+      '✓ FSD 设计已接受（模拟回执）\n  当前仍在「方案设计中」，' + involvedFsd().length + ' 个 FSD chunk 处于「未处理」。\n\n' +
+      '手动模式：在主图右击 chunk → Decompose（拆子 FSD）或 标记设计完成，做完后该 chunk 才不再处于「未处理」。\n' +
+      '全部处理完后点击「继续往下走」（ait fsd confirm → 方案锁定）进入「实现规划中」，在那里设计 TDD；也可「重新设计」。', 'result');
+  });
+}
+function redesignFsd(){
+  if (!manual()) return;
+  run(() => {
+    resetArtifacts(['fsd', 'tdd']);
+    S.revision++;
+    addMsg('assistant', '已回退本次 FSD 设计（ait fsd revert），重新生成中…', 'sys');
+    genFsdNow();
+  });
+}
+function continueFsd(){
+  if (!manual()) return;
+  const pend = pendingFsd().length;
+  if (pend) return toast('还有 ' + pend + ' 个未处理 chunk，请先右击它们做 Decompose / 标记设计完成');
+  advance('ait fsd confirm', () => {
+    enterStage(stepIndex('实现规划中'), 'idle');
+    addMsg('assistant',
+      head('方案锁定', 'ait fsd confirm  ·  phase: fsd-creating → fsd-confirm') +
+      '\n当前进入「实现规划中」，' + missingTdd().length + ' 个 FSD 待设计 TDD：点击「设计 TDD」一次性生成，或右击单个 FSD。', 'result');
+  });
+  render();
+}
+
+/* ---------------- chunk 右键操作 ---------------- */
+function opHead(label, id){
+  if (S.mode === 'auto') addMsg('assistant', '[AUTO] ' + label + ' · ' + id, 'sys');
+  else addMsg('me', label + ' · ' + id);
+}
+function decompose(c){
+  run(() => {
+    const n = S.chunks.filter(x => x.layer === 'fsd' && x.id.startsWith(c.id + '-')).length;
+    const kids = [1, 2].map(k => addChunk(c.id + '-' + (n + k), 'fsd', c.title + ' · 子设计 ' + (n + k), 'pending', 'new'));
+    kids.forEach(k => link(c.id, k.id, 'decomposes'));
+    c.status = 'split'; S.revision++;
+    opHead('Decompose', c.id);
+    addMsg('assistant',
+      kids.map(k => '  ait fsd decompose ' + c.id + ':feature-1 ' + k.id + ' --content-file <md>').join('\n') + '\n' +
+      '  ' + c.id + ' → 已拆分；子 chunk 进入「未处理」，需继续 Decompose 或 标记设计完成。\n' +
+      '  { "ok": true, "rel": "decomposes", "revision": ' + S.revision + ' }', 'result');
+  }, 460);
+}
+// 方案设计中：该 FSD 设计定稿、不再拆分。TDD 不在这里设计（ait-core 要求 phase 为 fsd-confirm）
+function markDone(c){
+  run(() => {
+    c.status = 'done'; S.revision++;
+    opHead('标记设计完成', c.id);
+    addMsg('assistant',
+      '  ' + c.id + ' → 设计定稿，不再拆分；它的 TDD 将在「实现规划中」设计。\n' +
+      '  { "ok": true, "status": "done", "revision": ' + S.revision + ' }', 'result');
+  }, 380);
+}
+
+/* ---------------- 实现规划：设计 TDD（方案锁定之后） ---------------- */
+function designTddNow(c){
+  const name = c.id.replace('[FSD]-', '');
+  const tid = '[TDD]-' + name + '.ts';
+  const t = upsert(tid, 'tdd', c.title.replace('设计', '实现蓝图'), 'draft');
+  t.target = 'src/' + name.replace(/-/g, '/') + '/index.ts';
+  link(c.id, tid, 'details');
+  return t;
+}
+// 为所有「待设计 TDD」的 FSD 生成 TDD 草稿
+function designAllTddNow(){
+  const cs = missingTdd(), made = [];
+  cs.forEach(c => made.push([c, designTddNow(c)]));
+  if (made.length){ S.sub = 'draft'; S.revision++; }
+  return made;
+}
+const tddCmds = made => made.map(([c, t]) => '  ait tdd create ' + t.id + ' --parent ' + c.id).join('\n');
+const designAllTdd = () => manual() && run(() => {
+  const made = designAllTddNow();
+  if (!made.length) return toast('没有待设计 TDD 的 FSD');
+  addMsg('me', '设计 TDD（全部待设计的 FSD）');
+  addMsg('assistant', head('设计 TDD', tddCmds(made)) + '\n' + made.length + ' 个 TDD 草稿已写入「实现目录」（未锁定）。', 'result');
+});
+// 右击单个 FSD 设计 / 重新设计 TDD
+function designTdd(c){
+  if (!manual()) return;
+  run(() => {
+    const again = !!tddDraftOf(c);
+    const t = designTddNow(c);
+    S.sub = 'draft'; S.revision++;
+    opHead((again ? '重新' : '') + '设计 TDD', c.id);
+    addMsg('assistant', '  ait tdd create ' + t.id + ' --parent ' + c.id + '\n  TDD 草稿已写入「实现目录」（未锁定）。\n  { "ok": true, "revision": ' + S.revision + ' }', 'result');
+  }, 460);
+}
+
+/* ---------------- 实现规划之后 ---------------- */
+function lockTdd(){
+  const miss = missingTdd().length;
+  if (miss) return toast('还有 ' + miss + ' 个 FSD 未设计 TDD，不能锁定');
+  if (!manual()) return;
+  advance('ait tdd confirm', () => {
+    tddDrafts().forEach(c => { c.status = 'committed'; });
+    S.step = stepIndex('代码生成中'); S.sub = 'idle'; S.enter = null;
+    addMsg('assistant', head('实现锁定', 'ait tdd confirm  ·  phase: tdd-creating → tdd-confirm') + '\n下一步「代码生成中」：点击执行代码生成。', 'result');
+  });
+  render();
+}
+function runCodegen(){
+  if (!manual()) return;
+  advance('ait codegen prepare [TDD]-xxx.ts --version <v>', () => {
+    S.chunks.filter(c => c.layer === 'tdd' && involved(c)).forEach(c => { c.generated = true; });
+    S.step = stepIndex('版本锁定'); S.sub = 'idle';
+    addMsg('assistant', head('代码生成', 'targets: ' + tddTargets() + '\n  phase: tdd-confirm → codegen') + '\n下一步「版本锁定」：点击执行版本锁定。', 'result');
+  });
+  render();
+}
+function runVersionConfirm(){
+  if (!manual()) return;
+  advance('ait version confirm <v>', () => {
+    S.step = stepIndex('版本合并'); S.sub = 'idle';
+    addMsg('assistant', head('版本锁定', 'phase: codegen → version-confirm  ·  合并计划已冻结') + '\n下一步「版本合并」：点击合入 baseline。', 'result');
+  });
+  render();
+}
+function runMerge(){
+  if (!manual()) return;
+  advance('ait version merge <v>', () => {
+    S.step = STEPS.length; S.sub = 'idle'; S.mode = 'manual';
+    S.chunks.forEach(c => { c.origin = 'baseline'; c.status = 'committed'; });
+    S.baselineVersion = S.version;
+    addMsg('assistant',
+      head('版本合并', 'ait version merge ' + S.version + '  ·  phase → merged') +
+      '  baseline 已更新为 ' + S.version + '，本版本转为历史（仅预览），所有写操作禁用。\n' +
+      '  { "ok": true, "phase": "merged", "baseline": true, "revision": ' + S.revision + ' }', 'result');
+  });
+  render();
+}
+function nextVersion(){
+  S.version = null; S.versionName = null;
+  S.step = 0; S.sub = 'idle'; S.history = []; S.enter = null; S.selected = null;
+  addMsg('assistant', '开始新的迭代：基于 baseline ' + S.baselineVersion + ' 创建下一个版本。', 'sys');
+  render(); openVersionForm();
+}
+
+/* ---------------- 回退上一步 ---------------- */
+function revert(){
+  if (!S.history.length) return toast('没有可回退的步骤');
+  if (merged()) return toast('版本已合并，不可回退（真实系统另有 ait version revert --confirm）');
+  if (busy()) return toast('执行中，请稍候');
+  const to = S.history.pop();
+  Object.assign(S, clone(to));
+  S.revision++;
+  if (S.step === 1 || (S.step === 3 && S.sub !== 'locked')) enterStage(S.step, S.sub);
+  else if (S.step === 5) S.enter = {to:[5, 'idle'], data:null};
+  else S.enter = null;
+  addMsg('assistant', '已回退到「' + stageName(S.step) + '」（模拟撤销上一条阶段推进命令）。\n回退是阶段级的：被回退阶段产生的未合并内容一并撤销。', 'sys');
+  render();
+}
+
+/* ---------------- 自动模式 ---------------- */
+let autoTimer = null;
+function toggleAuto(){
+  if (S.mode === 'auto'){
+    S.mode = 'manual';
+    addMsg('assistant', '已关闭自动执行，切回手动模式。', 'sys');
+    render(); return;
+  }
+  if (!S.version || S.step < 3 || merged()) return toast('PRD 设计并锁定后才能开启自动执行');
+  S.mode = 'auto';
+  addMsg('me', '开启自动执行');
+  addMsg('assistant', '自动模式已开启（模拟）：从当前阶段开始，AI 自行完成 chunk 拆分 / 设计 TDD 及后续全部阶段，中间不再询问，直到 merge 到 baseline。\n对话区显示每一步的执行记录；关闭开关可切回手动。', 'result');
+  render();
+}
+function nextAutoAction(){
+  if (merged()) return null;
+  if (S.step === 3){
+    if (S.sub === 'idle') return () => run(genFsdNow);
+    if (S.sub === 'draft') return () => run(lockFsdNow);
+    const p = pendingFsd()[0];
+    if (p) return () => (DECOMPOSE_SET.includes(p.id) ? decompose(p) : markDone(p));
+    return continueFsdAuto;
+  }
+  if (S.step === 5 && S.sub === 'idle') return () => run(designTddAutoNow);
+  if (S.step === 5) return () => advanceTo(stepIndex('代码生成中'), 'ait tdd confirm', '实现锁定', 'phase: tdd-creating → tdd-confirm', () => {
+    tddDrafts().forEach(c => { c.status = 'committed'; }); S.enter = null; });
+  if (S.step === 7) return () => advanceTo(stepIndex('版本锁定'), 'ait codegen prepare [TDD]-xxx.ts --version <v>', '代码生成', 'targets: ' + tddTargets(), () => {
+    S.chunks.filter(c => c.layer === 'tdd' && involved(c)).forEach(c => { c.generated = true; }); });
+  if (S.step === 8) return () => advanceTo(stepIndex('版本合并'), 'ait version confirm <v>', '版本锁定', 'phase: codegen → version-confirm  ·  合并计划已冻结', () => {});
+  if (S.step === 9) return () => run(runMergeAuto);
+  return null;
+}
+function lockFsdNow(){
+  fsdDrafts().forEach(c => { c.status = 'pending'; });
+  S.sub = 'locked'; S.revision++;
+  addMsg('assistant', '[AUTO] 接受 FSD 设计：' + involvedFsd().length + ' 个 FSD chunk 进入「未处理」，开始逐个处理。', 'result');
+}
+function continueFsdAuto(){
+  advance('ait fsd confirm', () => {
+    enterStage(stepIndex('实现规划中'), 'idle');
+    addMsg('assistant', head('[AUTO] 方案锁定', 'ait fsd confirm  ·  phase: fsd-creating → fsd-confirm'), 'result');
+  });
+}
+function designTddAutoNow(){
+  const made = designAllTddNow();
+  addMsg('assistant', head('[AUTO] 设计 TDD', tddCmds(made)) + '\n' + made.length + ' 个 TDD 草稿已写入「实现目录」。', 'result');
+}
+function advanceTo(step, cmd, title, detail, fn){
+  advance(cmd, () => { fn(); S.step = step; S.sub = 'idle'; });
+  addMsg('assistant', head('[AUTO] ' + title, fill(cmd) + '\n  ' + fill(detail)), 'result');
+}
+function runMergeAuto(){
+  advance('ait version merge <v>', () => {
+    S.step = STEPS.length; S.sub = 'idle'; S.mode = 'manual';
+    S.chunks.forEach(c => { c.origin = 'baseline'; c.status = 'committed'; });
+    S.baselineVersion = S.version;
+  });
+  addMsg('assistant', head('[AUTO] 版本合并', 'ait version merge ' + S.version + '  ·  phase → merged') +
+    '  baseline 已更新为 ' + S.version + '。自动执行结束。', 'result');
+}
+// 自动链：只要处于自动模式且空闲，就在 620ms 后执行下一个动作（render 统一触发，天然去抖）
+function scheduleAuto(){
+  clearTimeout(autoTimer);
+  if (S.mode !== 'auto' || S.running || merged()) return;
+  autoTimer = setTimeout(() => {
+    if (S.mode !== 'auto') return;
+    const act = nextAutoAction();
+    if (!act){ S.mode = 'manual'; render(); return; }
+    try { act(); } finally { render(); }
+  }, 620);
+}
+
+/* ---------------- 右键菜单 ---------------- */
+let MENU = [];
+function menuItems(c){
+  const dis = busy() || merged();
+  const why = merged() ? '版本已合并（仅预览），不可操作' : (S.mode === 'auto' ? '自动执行中，由 AI 处理' : (S.running ? '正在执行中，请稍候' : ''));
+  const inFsd = S.step === 3 && S.sub === 'locked';
+  const items = [], notes = [];
+  const parentFsd = () => { const e = S.edges.find(x => x.to === c.id && x.type === 'details'); return e ? byId(e.from) : null; };
+  if (c.layer === 'prd'){
+    if (S.step === 3 && S.sub === 'idle') items.push({l:'设计 FSD（整个 PRD 文件）', d:'方案设计以整个 PRD 文件为输入', fn:genFsd});
+    else notes.push(c.status === 'draft' ? '草稿待锁定：请使用阶段的「确认锁定」或「丢弃」' : '需求 chunk：本阶段没有 chunk 级操作');
+  } else if (c.layer === 'fsd'){
+    if (c.status === 'pending'){
+      if (inFsd){
+        items.push({l:'Decompose', d:'拆分为 2 个子 FSD；子 chunk 进入「未处理」', fn:() => decompose(c)});
+        items.push({l:'标记设计完成', d:'该 FSD 设计定稿、不再拆分；TDD 在「实现规划中」设计', fn:() => markDone(c)});
+      } else notes.push('FSD 设计尚未接受：请先「确认锁定」或「丢弃」');
+    } else if (c.status === 'done'){
+      if (S.step === 5){
+        if (needsTdd(c)) items.push({l:'设计 TDD', d:'为该 FSD 生成实现蓝图（TDD 草稿）', fn:() => designTdd(c)});
+        else items.push({l:'重新设计 TDD', d:'重新生成该 FSD 的 TDD 草稿', fn:() => designTdd(c)});
+      } else notes.push(S.step < 5 ? '设计已完成；TDD 在「实现规划中」（方案锁定之后）设计' : '已完成');
+    } else if (c.status === 'split') notes.push(S.step === 5 ? '已拆分：请在子 FSD 上设计 TDD' : '已拆分：请在子 FSD 上继续 Decompose / 标记设计完成');
+    else if (c.status === 'draft') notes.push('草稿待锁定：请使用阶段的「确认锁定」或「丢弃」');
+    else notes.push('基线 chunk（本次迭代未涉及），只读');
+  } else {
+    const p = parentFsd();
+    if (c.status === 'draft' && p) items.push({l:'重新设计 TDD', d:'重新生成该 TDD 草稿', fn:() => designTdd(p)});
+    else notes.push(c.origin === 'baseline' ? '基线 chunk（本次迭代未涉及），只读' : 'TDD 已锁定');
+  }
+  return items.map(it => Object.assign({dis, why}, it)).concat(notes.map(n => ({note:n})));
+}
+function tagHtml(c){
+  const t = [];
+  if (c.origin === 'changed') t.push('<span class="tag changed">变更</span>');
+  if (c.origin === 'new') t.push('<span class="tag new">新增</span>');
+  if (c.status !== 'committed'){
+    if (c.layer === 'fsd' && c.status === 'done' && S.step === 5 && needsTdd(c)) t.push('<span class="tag pending">待设计 TDD</span>');
+    else t.push('<span class="tag ' + c.status + '">' + ST[c.status] + '</span>');
+  }
+  return t.join('');
+}
+function openMenu(c, x, y){
+  MENU = menuItems(c);
+  const el = q('#cmenu');
+  el.innerHTML =
+    '<div class="mh"><span class="id">' + esc(c.id) + '</span>' + tagHtml(c) + '</div>' +
+    MENU.map((it, i) => it.note
+      ? '<div class="minfo">' + esc(it.note) + '</div>'
+      : '<button class="mi" data-mi="' + i + '" ' + (it.dis ? 'disabled' : '') + '>' + esc(it.l) + '<small>' + esc(it.dis ? it.why : it.d) + '</small></button>').join('') +
+    '<div class="mf">左击空白处关闭 · Esc</div>';
+  el.classList.add('on');
+  // chunk 靠近底部时向上弹出，避免被底部遮挡；右侧同理收进视口
+  const w = el.offsetWidth, h = el.offsetHeight, limit = window.innerHeight - 28;
+  const left = Math.max(8, Math.min(x, window.innerWidth - w - 8));
+  const top = y + h > limit ? Math.max(8, Math.min(y, limit) - h) : y;
+  el.style.left = left + 'px'; el.style.top = top + 'px';
+  menuAt = Date.now();
+}
+function closeMenu(){ q('#cmenu').classList.remove('on'); MENU = []; }
+
+/* ---------------- 阶段模型：标题 + 操作按钮 ---------------- */
+function model(){
+  if (!S.initialized) return {h:'', a:[]};
+  if (merged()) return {h:'<b>版本已合并</b> · baseline 已更新为 ' + esc(S.version), a:[{l:'新建下一个版本', act:'next-version', cls:'pri'}]};
+  const drop = {l:'丢弃', act:'discard', cls:'danger', t:'回退本阶段写入，回到阶段初始状态'};
+  const pend = pendingFsd().length, tot = involvedFsd().length;
+  if (S.step === 0) return {h:'<b>版本创建</b> · 由你指定版本号后创建', a:[{l:'创建版本', act:'create-version', cls:'pri'}]};
+  if (S.step === 1){
+    if (S.sub === 'draft') return {h:'<b>需求规划中</b> · ' + prdDrafts().length + ' 个需求 chunk 草稿已写入工作区，未锁定', a:[
+      {l:'确认锁定', act:'lock-prd', cls:'pri', t:'ait prd confirm → 直接完成需求锁定'}, drop]};
+    return {h:'<b>需求规划中</b> · 在对话框输入需求，生成需求 chunk', a:[{l:'打开对话', act:'open-chat'}]};
+  }
+  if (S.step === 3){
+    if (S.sub === 'idle') return {h:'<b>方案设计中</b> · 选定整个 PRD 文件进行设计，产出 FSD chunk', a:[{l:'设计 FSD', act:'gen-fsd', cls:'pri'}]};
+    if (S.sub === 'draft') return {h:'<b>方案设计中</b> · ' + fsdDrafts().length + ' 个 FSD chunk 草稿已写入工作区，未锁定', a:[
+      {l:'确认锁定', act:'lock-fsd', cls:'pri', t:'接受本次 FSD 设计，仍停留在方案设计中'}, drop]};
+    return {h:'<b>方案设计中</b> · FSD 已锁定，仍停留在本阶段 · chunk 处理 ' + (tot - pend) + '/' + tot +
+      (pend ? '，<em>' + pend + ' 个未处理</em>' : '') + '（右击 chunk：Decompose / 标记设计完成）', a:[
+      {l:'重新设计', act:'redesign-fsd', t:'ait fsd revert：丢弃本次 FSD 设计并重新生成'},
+      {l: pend ? '继续往下走（还有 ' + pend + ' 个未处理）' : '继续往下走', act:'continue', cls:'pri', dis:pend > 0,
+       t: pend ? '存在未处理 chunk，不能进入下一阶段' : 'ait fsd confirm → 方案锁定 → 实现规划中设计 TDD'}]};
+  }
+  if (S.step === 5){
+    const miss = missingTdd().length, drafts = tddDrafts().length;
+    if (S.sub === 'idle') return {h:'<b>实现规划中</b> · ' + miss + ' 个 FSD 待设计 TDD（点击按钮一次性生成，或右击单个 FSD）', a:[{l:'设计 TDD', act:'design-tdd', cls:'pri'}]};
+    return {h:'<b>实现规划中</b> · ' + drafts + ' 个 TDD 草稿已写入工作区，未锁定' + (miss ? '，<em>' + miss + ' 个 FSD 未设计 TDD</em>' : ''), a:[
+      miss ? {l:'设计 TDD（剩余 ' + miss + ' 个）', act:'design-tdd'} : null,
+      {l:'确认锁定', act:'lock-tdd', cls:'pri', dis:miss > 0, t: miss ? '存在未设计 TDD 的 FSD，不能锁定' : 'ait tdd confirm → 实现锁定'},
+      Object.assign({}, drop, {t:'删除 TDD 草稿，回到实现规划中的初始状态'})].filter(Boolean)};
+  }
+  if (S.step === 7) return {h:'<b>代码生成中</b> · 按 TDD 蓝图生成代码', a:[{l:'执行代码生成', act:'codegen', cls:'pri'}]};
+  if (S.step === 8) return {h:'<b>版本锁定</b> · 冻结带指纹的合并计划', a:[{l:'执行版本锁定', act:'version-confirm', cls:'pri'}]};
+  return {h:'<b>版本合并</b> · 合入 baseline，本版本转为历史', a:[{l:'执行版本合并', act:'merge', cls:'pri'}]};
+}
+function goLabel(){
+  if (S.step === 0) return '▶ 点击创建';
+  if (S.step === 1) return S.sub === 'draft' ? '待锁定' : '▶ 输入需求';
+  if (S.step === 3) return S.sub === 'idle' ? '▶ 设计 FSD' : (S.sub === 'draft' ? '待锁定' : 'chunk ' + (involvedFsd().length - pendingFsd().length) + '/' + involvedFsd().length);
+  if (S.step === 5) return S.sub === 'idle' ? '▶ 设计 TDD' : '待锁定';
+  return '▶ 点击执行';
+}
+function placeholder(){
+  if (S.mode === 'auto') return '自动执行中：AI 正在自行处理，无需输入…';
+  if (S.running) return '执行中…';
+  if (S.step === 1 && S.sub === 'idle') return hasBaseline() ? '描述本次迭代的需求，例如：登录失败 5 次锁定账号，并支持审计记录检索…' : '描述这个版本的需求，例如：用户登录、会话、审计、通知与权限…';
+  if (S.step === 3 && S.sub === 'idle') return '可直接发送，对整个 PRD 文件进行方案设计…';
+  return '输入补充说明（模拟）…';
+}
+
+/* ---------------- 弹层 ---------------- */
+function closeModal(){ q('#mask').classList.remove('on'); }
+function openHelp(){
+  const rows = [
+    ['场景 1','空白项目：Init → 版本创建 → 走完一个迭代 → 合并 baseline','点 Init，再点 STEP 1 创建版本'],
+    ['场景 2','已有 baseline：创建新版本，主图显示全部 chunk，本次涉及的用颜色标识','右上角切换场景，点 STEP 1'],
+    ['手动模式','每个阶段由你点击执行；「确认锁定 / 丢弃」；方案设计中右击 chunk 做 Decompose / 标记设计完成；实现规划中设计 TDD','默认模式'],
+    ['自动模式','PRD 锁定后打开「自动执行」开关，AI 连续走到版本合并，不再询问','工作流右侧开关'],
+  ];
+  q('#modal').innerHTML =
+    '<h2>第四版本原型说明</h2>' +
+    '<div class="sub">对应 docs/plan1.md 第四版本。单文件静态原型：所有命令与回执均为前端模拟，不落盘、不发请求。</div>' +
+    '<table class="plan-tb"><thead><tr><th>维度</th><th>内容</th><th>怎么试</th></tr></thead><tbody>' +
+    rows.map(r => '<tr><td><b>' + esc(r[0]) + '</b></td><td>' + esc(r[1]) + '</td><td>' + esc(r[2]) + '</td></tr>').join('') +
+    '</tbody></table>' +
+    '<div class="sub" style="margin-top:12px">' +
+    '阶段内操作：<code>需求规划中</code> 生成 chunk 草稿后只有「确认锁定」（ait prd confirm，直接完成需求锁定）和「丢弃」；' +
+    '<code>方案设计中</code> 设计出 FSD chunk 后同样「确认锁定 / 丢弃」，确认后仍停留在本阶段，可「重新设计」、右击 chunk 做 Decompose / 标记设计完成，或「继续往下走」。<br>' +
+    '<code>实现规划中</code>（方案锁定之后）：点击「设计 TDD」为所有待设计的 FSD 生成 TDD 草稿，或右击单个 FSD；然后「确认锁定 / 丢弃」。<br>' +
+    '门禁：方案设计中还有「未处理」的 FSD chunk 时不能继续往下走；实现规划中还有 FSD 未设计 TDD 时不能锁定。<br>' +
+    '右键菜单：右击 chunk 打开，左击空白处关闭；chunk 靠近底部时菜单自动向上弹出。</div>' +
+    '<div class="foot"><div class="spacer"></div><button class="btn sm pri" data-act="close-modal">关闭</button></div>';
+  q('#mask').classList.add('on');
+}
+
+/* ---------------- 渲染 ---------------- */
+function renderTop(){
+  const done = merged();
+  q('#wf').classList.toggle('hide', !S.initialized);
+  q('#initBtn').disabled = S.scenario === 2 || S.initialized;
+  q('#initBtn').textContent = S.scenario === 2 ? '已有 baseline' : (S.initialized ? '已初始化' : 'Init 初始化');
+  q('#scenario').value = String(S.scenario);
+  q('#verBadge').innerHTML = '<span class="badge ' + (S.version && !done ? '' : 'ro') + '">' +
+    (S.version ? esc(S.version) + ' · ' + (done ? '已合并' : '进行中')
+      : (hasBaseline() ? 'baseline ' + esc(S.baselineVersion) : (S.initialized ? '（未创建版本）' : '（空白项目）'))) + '</span>';
+  q('#phaseBadge').innerHTML = '<span class="badge ro">phase <code>' +
+    esc(!S.version ? '—' : (done ? 'merged' : STEPS[S.step].phase)) + '</code>' +
+    (S.version && !done ? ' · 当前：' + esc(STEPS[S.step].t) : '') + '</span>';
+  q('#progress').textContent = S.step + ' / ' + STEPS.length + ' 已完成';
+  q('#wfNow').textContent = !S.version ? '' : (done ? '全部完成 · 版本已合入 baseline' : '当前 STEP ' + (S.step + 1) + '「' + STEPS[S.step].t + '」');
+  q('#modeName').textContent = S.mode === 'auto' ? '自动' : '手动';
+  q('#autoSw').classList.toggle('on', S.mode === 'auto');
+  q('#autoSw').disabled = merged() || !S.version || S.step < 3;
+  const rb = q('#revertBtn');
+  const can = !busy() && !merged() && S.history.length > 0 && S.step > 1;
+  rb.disabled = !can;
+  rb.textContent = can ? '回退到「' + stageName(S.history[S.history.length - 1].step) + '」' : '回退上一步';
+}
+function renderSteps(){
+  q('#steps').innerHTML = STEPS.map((st, i) => {
+    const done = i < S.step, now = i === S.step && !merged();
+    const cls = [done ? 'done' : '', now ? 'now' : '', !S.version || i > S.step ? 'locked' : '', S.running && now ? 'running' : ''].join(' ');
+    return '<button class="tnode ' + cls + '" data-act="step" data-i="' + i + '" title="' + esc(fill(st.cmd)) + '">' +
+      '<div class="n">' + (done ? '✓ STEP ' + (i + 1) : 'STEP ' + (i + 1)) + '</div>' +
+      '<div class="l">' + esc(st.t) + '</div>' +
+      '<div class="en">phase: ' + esc(st.phase) + '</div>' +
+      (now && goLabel() ? '<span class="go">' + esc(goLabel()) + '</span>' : '') + '</button>';
+  }).join('');
+}
+function renderSides(){
+  q('#left').classList.toggle('mini', S.leftMini);
+  q('#right').classList.toggle('mini', S.rightMini);
+  const p = S.chunks.filter(c => c.status === 'pending').length;
+  q('#railLeftCnt').textContent = S.chunks.length ? S.chunks.length + ' chunks' + (p ? ' · ' + p + ' 未处理' : '') : '';
+  q('#railRightCnt').textContent = S.unread ? S.unread + ' 条新消息' : '';
+}
+function renderTree(){
+  if (!S.initialized){
+    q('#tree').innerHTML = '<div class="srow" style="padding:16px 6px;line-height:1.9">项目未初始化<br>点右上角 Init 创建三层目录</div>';
+    return;
+  }
+  q('#tree').innerHTML = LAYERS.map(l => {
+    const cs = S.chunks.filter(c => c.layer === l.k && S.filter.has(l.k));
+    const p = cs.filter(c => c.status === 'pending').length;
+    return '<div class="grp"><div class="grp-h" data-act="filter" data-k="' + l.k + '" title="点击隐藏 / 显示该层">' +
+      '<span class="dot ' + l.k + '"></span>' + esc(l.name) + '<span class="cnt">' + (p ? '<em>' + p + ' 未处理</em> · ' : '') + cs.length + '</span></div>' +
+      (cs.length ? cs.map(c =>
+        '<div class="crow ' + (S.selected === c.id ? 'sel' : '') + '" data-act="select" data-id="' + esc(c.id) + '">' +
+          '<span class="cid">' + esc(c.id) + '</span>' + tagHtml(c) + '</div>').join('') : '<div class="srow">（空）</div>') + '</div>';
+  }).join('');
+}
+function renderFilters(){
+  const any = S.chunks.some(involved);
+  const n = S.chunks.filter(involved).length;
+  q('#graphCount').textContent = S.chunks.length + ' 个 chunk · ' + S.edges.length + ' 条关系' + (any ? ' · 本版本涉及 ' + n + ' 个' : '');
+  q('#filters').innerHTML = LAYERS.map(l =>
+    '<button class="chip-t ' + (S.filter.has(l.k) ? 'on' : '') + '" data-act="filter" data-k="' + l.k + '">' + esc(l.name) + '</button>').join('') +
+    (any ? '<button class="chip-t ' + (S.focusOnly ? 'on' : '') + '" data-act="focus" title="只高亮本次迭代涉及的 chunk，其余淡化">仅看本版本涉及</button>' : '');
+}
+function renderOpbar(){
+  const m = model();
+  q('#opbar').innerHTML = (m.h ? '<span class="hint">' + m.h + '</span>' : '') + m.a.map(a =>
+    '<button class="btn sm ' + (a.cls || '') + '" data-act="' + a.act + '" title="' + esc(a.t || '') + '" ' +
+    ((a.dis || (busy() && a.act !== 'open-chat')) ? 'disabled' : '') + '>' + esc(a.l) + '</button>').join('');
+  q('#legend').innerHTML = S.chunks.length
+    ? '<span class="lg"><i class="ldot new"></i>新增（本版本）</span><span class="lg"><i class="ldot changed"></i>变更（本版本涉及）</span>' +
+      '<span class="lg"><i class="ldot pending"></i>未处理</span><span class="lg"><i class="ldot draft"></i>草稿待锁定</span>' +
+      '<span class="lg"><i class="ldot done"></i>已完成</span><span class="lg"><i class="ldot base"></i>基线（未涉及）</span>'
+    : '';
+}
+function renderGraph(){
+  const canvas = q('#canvas');
+  const minH = Math.max(q('#canvasWrap').clientHeight, 520);
+  if (!S.initialized){
+    canvas.style.height = minH + 'px';
+    canvas.innerHTML = '<div class="empty"><div class="ic">AIT</div><div class="big">当前是空白项目</div>' +
+      '<div class="sm">没有任何版本、chunk 与关系数据，工作流尚未显示。初始化对应 <code>ait init</code>：只创建 project-docs 规格仓与三层目录，不创建版本。</div>' +
+      '<button class="btn pri" data-act="init">Init 初始化项目（ait init）</button></div>';
+    return;
+  }
+  const cs = S.chunks.filter(c => S.filter.has(c.layer));
+  if (!cs.length){
+    canvas.style.height = minH + 'px';
+    canvas.innerHTML = '<div class="empty"><div class="ic">◇</div><div class="big">' +
+      (S.chunks.length ? '当前筛选的层没有 chunk' : (S.version ? esc(S.version) + ' 已创建，还没有 chunk' : '项目已初始化，还没有版本')) + '</div>' +
+      '<div class="sm">' + (S.chunks.length ? '用上方目录 chip 重新显示某一层。' : (S.version ? '在右侧对话框输入需求，生成需求 chunk。' : '点击工作流 <code>STEP 1 版本创建</code>，在弹表中指定版本号后创建版本，再一步步规划工作流。')) + '</div></div>';
+    return;
+  }
+  const rows = Math.max(...LAYERS.map(l => S.chunks.filter(c => c.layer === l.k && S.filter.has(l.k)).length));
+  const H = Math.max(minH, 24 + rows * ROW_H + 40);
+  canvas.style.height = H + 'px';
+  canvas.innerHTML = graphHtml(cs, H);
+}
+// 关系图：三层三列，按 chunk 顺序纵向堆叠；focusOnly 时未涉及的 chunk 与边淡化
+function graphHtml(cs, H){
+  const pos = {}, cnt = {prd:0, fsd:0, tdd:0};
+  cs.forEach(c => { pos[c.id] = {x:X[c.layer], y:24 + cnt[c.layer]++ * ROW_H}; });
+  const ids = new Set(cs.map(c => c.id));
+  const any = S.chunks.some(involved);
+  const svg = '<svg viewBox="0 0 960 ' + H + '"><defs>' +
+    '<marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8 z" fill="rgba(212,165,116,.7)"/></marker></defs>' +
+    S.edges.filter(e => ids.has(e.from) && ids.has(e.to)).map(e => {
+      const a = pos[e.from], b = pos[e.to];
+      const dim = S.focusOnly && any && !(involved(byId(e.from)) || involved(byId(e.to)));
+      const x1 = a.x + CARD_W, y1 = a.y + 35, x2 = b.x, y2 = b.y + 35;
+      return '<path class="edge ' + e.type + (dim ? ' dim' : '') + '" marker-end="url(#ar)" d="M ' + x1 + ' ' + y1 + ' C ' + (x1 + 46) + ' ' + y1 + ', ' + (x2 - 46) + ' ' + y2 + ', ' + x2 + ' ' + y2 + '"/>';
+    }).join('') + '</svg>';
+  const cards = cs.map(c => {
+    const inv = involved(c);
+    const dim = S.focusOnly && any && !inv;
+    const rel = c.layer === 'fsd'
+      ? (S.edges.filter(e => e.to === c.id).map(e => (e.type === 'decomposes' ? '↳ 拆自 ' : '← ') + esc(e.from)).join('  ') || '')
+      : (c.layer === 'tdd' ? (c.target ? '→ ' + esc(c.target) : '') : '→ ' + S.edges.filter(e => e.from === c.id && (e.type === 'derives' || e.type === 'depends_on')).length + ' 个方案');
+    return '<div class="card ' + c.layer + (S.selected === c.id ? ' sel' : '') + (c.origin === 'new' ? ' new' : '') +
+      (c.origin === 'changed' ? ' changed' : '') + (c.status === 'pending' ? ' pending' : '') +
+      (c.origin === 'baseline' && any ? ' base' : '') + (dim ? ' dim' : '') +
+      '" style="left:' + pos[c.id].x + 'px;top:' + pos[c.id].y + 'px" data-act="select" data-id="' + esc(c.id) + '">' +
+      '<div class="ch"><span class="nm">' + esc(c.id) + '</span><span class="tags">' + tagHtml(c) + '</span></div>' +
+      '<div class="cb">' + esc(c.title) + '</div>' +
+      '<div class="cf"><span class="rel">' + rel + '</span>' + (c.generated ? '<span class="gen">codegen ✓</span>' : '') + '</div></div>';
+  }).join('');
+  return svg + cards;
+}
+function renderChat(){
+  q('#msgs').innerHTML = S.msgs.length ? S.msgs.map(m =>
+    '<div class="msg ' + (m.who === 'me' ? 'me' : (m.kind === 'sys' ? 'sys' : '')) + '">' +
+    '<div class="who">' + (m.who === 'me' ? 'YOU' : 'AIT') + ' · ' + esc(m.time) + '</div>' +
+    '<div class="txt ' + (m.kind === 'result' ? 'result' : '') + '">' + esc(m.txt) + '</div></div>'
+  ).join('') : '<div style="padding:18px 8px;font-size:11px;color:var(--muted);text-align:center;line-height:1.9">在「需求规划中」输入需求，生成 chunk 草稿；<br>阶段执行记录与自动模式日志都显示在这里。</div>';
+  q('#msgs').scrollTop = q('#msgs').scrollHeight;
+  const ta = q('#input');
+  ta.disabled = busy() || merged();
+  ta.placeholder = placeholder();
+  q('#sendBtn').disabled = ta.disabled;
+  q('#composerTip').textContent = S.mode === 'auto' ? '自动执行中' : (S.step === 1 && S.sub === 'idle' ? 'Enter+Cmd 发送 · 生成需求 chunk 草稿' : 'Cmd+Enter 发送');
+}
+function renderStatus(){
+  q('#status').innerHTML =
+    '<span>静态原型 · 命令与回执均为前端模拟，不写盘、不发请求</span><span style="flex:1"></span>' +
+    '<span class="' + (S.mode === 'auto' ? 'auto' : '') + '">模式: ' + (S.mode === 'auto' ? '自动执行中' : '手动') + '</span>' +
+    '<span>phase: <b style="color:var(--bright);font-weight:400">' + esc(!S.version ? '—' : (merged() ? 'merged' : STEPS[S.step].phase)) + '</b></span>' +
+    '<span>revision: ' + S.revision + '</span><span>chunks: ' + S.chunks.length + '</span>' +
+    '<span>last: ' + esc(S.lastCmd) + '</span>' +
+    '<span>左/右: ' + (S.leftMini ? '最小化' : '展开') + ' / ' + (S.rightMini ? '最小化' : '展开') + '</span>';
+}
+function render(){
+  closeMenu();
+  renderTop(); renderSteps(); renderSides(); renderTree(); renderFilters(); renderOpbar(); renderGraph(); renderChat(); renderStatus();
+  scheduleAuto();
+}
+
+/* ---------------- 事件 ---------------- */
+function primary(){
+  if (merged()) return;
+  if (S.step === 0) return openVersionForm();
+  if (S.step === 1) { S.rightMini = false; S.unread = 0; render(); q('#input').focus(); return; }
+  if (S.step === 3){
+    if (S.sub === 'idle') return genFsd();
+    if (S.sub === 'draft') return toast('请先「确认锁定」或「丢弃」本次 FSD 设计');
+    return toast(pendingFsd().length ? '还有 ' + pendingFsd().length + ' 个未处理 chunk：右击它们做 Decompose / 标记设计完成' : '所有 chunk 已处理，点击「继续往下走」');
+  }
+  if (S.step === 5) return S.sub === 'idle' ? designAllTdd() : toast('请「确认锁定」TDD 草稿，或「丢弃」回到实现规划中的初始状态');
+  if (S.step === 7) return runCodegen();
+  if (S.step === 8) return runVersionConfirm();
+  if (S.step === 9) return runMerge();
+}
+document.addEventListener('click', e => {
+  const mi = e.target.closest('[data-mi]');
+  const el = e.target.closest('[data-act]');
+  if (!el && !mi){ closeMenu(); return; }   // 左击空白处：关闭右键菜单
+  if (mi){
+    const it = MENU[+mi.dataset.mi];
+    closeMenu();
+    if (it && !it.dis) it.fn();
+    return;
+  }
+  if (q('#cmenu').classList.contains('on') && !e.target.closest('#cmenu')) closeMenu();
+  const a = el.dataset.act;
+  switch(a){
+    case 'init': doInit(); break;
+    case 'help': openHelp(); break;
+    case 'close-modal': closeModal(); break;
+    case 'submit-version': submitVersionForm(); break;
+    case 'revert': revert(); break;
+    case 'toggle-auto': if (!q('#autoSw').disabled) toggleAuto(); break;
+    case 'create-version': if (manual()) openVersionForm(); break;
+    case 'next-version': if (!busy()) nextVersion(); break;
+    case 'open-chat': S.rightMini = false; S.unread = 0; render(); q('#input').focus(); break;
+    case 'lock-prd': lockPrd(); break;
+    case 'gen-fsd': genFsd(); break;
+    case 'design-tdd': designAllTdd(); break;
+    case 'lock-fsd': lockFsd(); break;
+    case 'redesign-fsd': redesignFsd(); break;
+    case 'continue': continueFsd(); break;
+    case 'discard': discard(); break;
+    case 'lock-tdd': lockTdd(); break;
+    case 'codegen': runCodegen(); break;
+    case 'version-confirm': runVersionConfirm(); break;
+    case 'merge': runMerge(); break;
+    case 'step': {
+      const i = +el.dataset.i;
+      if (i < S.step) return toast('STEP ' + (i + 1) + '「' + STEPS[i].t + '」已完成，可用「回退上一步」回到上一阶段');
+      if (i > S.step) return toast('请按顺序执行：当前是 STEP ' + (S.step + 1) + '「' + STEPS[S.step].t + '」');
+      if (!S.version && i !== 0) return toast('请先创建版本');
+      if (busy()) return toast(S.mode === 'auto' ? '自动执行中，由 AI 处理' : '正在执行中，请稍候');
+      primary(); break;
+    }
+    case 'expand-left': S.leftMini = false; render(); break;
+    case 'collapse-left': S.leftMini = true; render(); break;
+    case 'expand-right': S.rightMini = false; S.unread = 0; render(); break;
+    case 'collapse-right': S.rightMini = true; S.autoOpenChat = false; render(); break;
+    case 'new-chat': S.msgs = []; render(); toast('已新建对话（原型仅清屏）'); break;
+    case 'send': {
+      const v = q('#input').value.trim();
+      if (!v) return toast('请输入需求或说明');
+      q('#input').value = ''; sendCmd(v); break;
+    }
+    case 'filter': {
+      const k = el.dataset.k;
+      if (S.filter.has(k) && S.filter.size > 1) S.filter.delete(k); else S.filter.add(k);
+      render(); break;
+    }
+    case 'focus': S.focusOnly = !S.focusOnly; render(); break;
+    case 'select': S.selected = el.dataset.id; render(); break;
+  }
+});
+document.addEventListener('contextmenu', e => {
+  const card = e.target.closest('.card');
+  if (!card || !card.dataset.id) { closeMenu(); return; }
+  e.preventDefault();
+  if (S.mode === 'auto') return toast('自动执行中：关闭「自动执行」开关后可手动操作');
+  S.selected = card.dataset.id; render();
+  const c = byId(S.selected);
+  if (c) openMenu(c, e.clientX, e.clientY);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){ closeModal(); closeMenu(); }
+  const on = q('#mask').classList.contains('on');
+  if (e.key === 'Enter' && on && e.target.id === 'verId') submitVersionForm();
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.target.id === 'input' && !q('#input').disabled){
+    const v = q('#input').value.trim(); if (v){ q('#input').value = ''; sendCmd(v); }
+  }
+});
+q('#scenario').addEventListener('change', e => loadScenario(+e.target.value));
+// 滚动画布时收起菜单；但刚打开后的短暂滚动（惯性滚动 / 自动滚入视野）不收起，避免菜单闪退
+let menuAt = 0;
+q('#canvasWrap').addEventListener('scroll', () => { if (Date.now() - menuAt > 250) closeMenu(); });
+window.addEventListener('resize', closeMenu);
+
+loadScenario(1);
+</script>
+</body>
+</html>
